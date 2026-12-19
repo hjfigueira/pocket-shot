@@ -1,0 +1,64 @@
+import type { Sheet } from '../../../shared/sheet';
+import type { ClientMsg, Member, RollEntry, ServerMsg } from '../../../shared/protocol';
+
+/**
+ * The contract between the room shell and a role.
+ *
+ * The shell (room.ts) owns everything both roles share: connection, slide track and nav, presence avatars,
+ * the menu frame, roll cards and history, toasts. A RoleView (player.ts, narrator.ts) adds what only its
+ * role has. New role-only features go in the role's view (or a module it uses), never in the shell.
+ */
+
+/** One page of the horizontal track. memberId ties it to a player, so nav and "view sheet" can find it. */
+export interface Slide { label: string; el: HTMLElement; memberId?: string }
+
+/** A menu entry or member action. confirm = needs a second tap ("tap again") before running. */
+export interface Action { label: string; run: () => void; confirm?: boolean }
+
+/** Room data kept by the shell from server messages. Views read it; only the shell replaces it. */
+export interface RoomState {
+  me?: Member;
+  members: Member[];
+  sheets: Record<string, Sheet>;
+  rolls: RollEntry[];
+}
+
+/** What the shell offers a view. */
+export interface RoomContext {
+  readonly code: string;
+  readonly state: RoomState;
+  send(m: ClientMsg): boolean;
+  toast(msg: string): void;
+  /** Rebuild the slides (e.g. a player joined or left). */
+  rerender(): void;
+  /** Scroll to the slide of this member, if there is one. */
+  showMember(memberId: string): void;
+  /** Share a link with the system share sheet, or copy it and show `copied`. */
+  share(url: string, text: string, copied: string): void;
+  /** Leave the room screen, optionally with a notice on the home screen. */
+  exit(notice?: string): void;
+}
+
+export interface RoleView {
+  /** Extra fields for 'join': players bring their local sheet, new narrators the narrator key. */
+  joinFields?(): { sheet?: Sheet; gmKey?: string };
+  /** After the shell stored a 'joined' message, before it renders. */
+  onJoined?(m: Extract<ServerMsg, { t: 'joined' }>): void;
+  /** Every server message, after the shell updated its state. */
+  onMessage?(m: ServerMsg): void;
+  /** The role's own slides; the shell appends the rules after them. */
+  slides(): Slide[];
+  /** Fixed elements placed over the room (e.g. the player's roll picker). */
+  overlays?(): HTMLElement[];
+  /** Short text at the top of the menu. */
+  menuNote?(): string;
+  /** Menu entries after "Share" and "Rolls". */
+  menuItems?(): Action[];
+  /** Menu entries after "Leave room". */
+  leaveItems?(): Action[];
+  /** Buttons in a member's popover. */
+  memberActions?(m: Member): Action[];
+  destroy?(): void;
+}
+
+export type RoleViewFactory = (ctx: RoomContext) => RoleView;
