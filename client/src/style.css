@@ -194,18 +194,10 @@ html:has(body.home) {
   flex: 1;
   border-top: 1px dashed #999;
 }
-.joinrow {
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
-}
-.joinrow .grow {
-  flex: 1;
-  margin: 0;
-}
-.joinrow .primary {
-  width: auto;
-  padding: 0 22px;
+.joinbtn {
+  width: 100%;
+  padding: 12px 22px;
+  margin-top: 6px;
 }
 .err {
   min-height: 22px;

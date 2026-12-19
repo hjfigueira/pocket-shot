@@ -111,9 +111,10 @@ ${(['player', 'gm'] as Role[]).map((r) => `<label class="role"><input type="radi
 </fieldset>
 <button type="button" class="primary" id="create">${L.createRoom}</button>
 <div class="sep"><span>${L.or}</span></div>
-<div class="joinrow"><label class="fieldset grow"><span>${L.roomCode}</span><input id="code" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text" placeholder="ABCD2345" value="${esc(code)}"></label><button type="button" class="primary" id="join">${L.join}</button></div>
+<label class="fieldset"><span>${L.roomCode}</span><input id="code" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text" placeholder="ABCD2345" value="${esc(code)}"></label>
 <label class="fieldset uidfield"><span>${L.userId}</span><input id="uid" maxlength="100" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" aria-describedby="uid-hint" value="${esc(uid)}"></label>
 <p class="uid-hint" id="uid-hint">${L.userIdHint}</p>
+<button type="button" class="primary joinbtn" id="join">${L.join}</button>
 <p class="err" id="err" role="alert"></p>
 <div class="fabs">
 ${installMode() ? `<button type="button" class="fab" id="install" aria-label="${L.install}" title="${L.install}">${ICON_INSTALL}</button>` : ''}
