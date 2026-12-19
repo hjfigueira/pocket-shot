@@ -30,6 +30,11 @@ export class Store {
     throw new Error('could not allocate a room code');
   }
 
+  /** True if the database answers a query (health check). */
+  ping(): boolean {
+    try { return !!this.db.prepare('SELECT 1 AS ok').get(); } catch { return false; }
+  }
+
   roomExists(code: string): boolean {
     return !!this.db.prepare('SELECT 1 FROM rooms WHERE code = ?').get(code);
   }

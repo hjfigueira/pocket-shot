@@ -210,5 +210,8 @@ export class Hub {
     if (role === 'player') this.broadcast(code, { t: 'sheet', memberId: member.id, sheet: sheets[member.id] }, (o) => o.member?.role === 'gm');
   }
 
+  /** False once shutdown started. */
+  get accepting() { return !this.closing; }
+
   close() { this.joins.stop(); this.failedJoins.stop(); this.closing = true; for (const ws of this.wss.clients) ws.terminate(); this.wss.close(); }
 }

@@ -5,6 +5,7 @@ import type { Store } from './store.js';
 import type { Hub } from './hub.js';
 import { config } from './config.js';
 import { RateLimiter } from './limiter.js';
+import { checkHealth } from './health.js';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -43,6 +44,8 @@ export interface HttpOptions {
   /** Reverse proxies trusted to append to X-Forwarded-For. */
   trustProxy?: number;
   allowedOrigins?: string[];
+  /** Dev only: client dev server URL for the health check (see config.clientUrl). */
+  clientUrl?: string;
 }
 
 /**
@@ -75,6 +78,7 @@ export function createHttpServer(store: Store, hub: Hub, staticDirIn: string, op
   const staticDir = resolve(staticDirIn);
   const trustProxy = opts.trustProxy ?? config.trustProxy;
   const allowedOrigins = opts.allowedOrigins ?? config.allowedOrigins;
+  const clientUrl = 'clientUrl' in opts ? opts.clientUrl : config.clientUrl;
   const creations = new RateLimiter(10, 60_000);
 
   const serveStatic = (req: IncomingMessage, res: ServerResponse) => {
@@ -97,7 +101,13 @@ export function createHttpServer(store: Store, hub: Hub, staticDirIn: string, op
 
   const handle = (req: IncomingMessage, res: ServerResponse) => {
     const url = (req.url ?? '/').split('?')[0];
-    if (url === '/healthz') return json(res, 200, { ok: true });
+    // 200 with every part true when server, database and client are all up; 503 otherwise
+    if ((url === '/healthz' || url === '/api/health') && (req.method === 'GET' || req.method === 'HEAD')) {
+      checkHealth({ store, hub, staticDir, clientUrl })
+        .then((h) => json(res, h.ok ? 200 : 503, h))
+        .catch(() => json(res, 503, { ok: false }));
+      return;
+    }
     if (url === '/api/rooms' && req.method === 'POST') {
       if (!creations.hit(clientIp(req, trustProxy))) return json(res, 429, { error: 'rate_limited' });
       // the creator gets the narrator key; it is shown once and only its hash is stored

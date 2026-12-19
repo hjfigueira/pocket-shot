@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export type DB = Database.Database;
@@ -42,8 +42,23 @@ CREATE INDEX IF NOT EXISTS rolls_room ON rolls(room_code, id);
 `;
 
 export function openDb(path: string): DB {
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
-  const db = new Database(path);
+  if (path !== ':memory:') {
+    // A volume mounted at the file path (e.g. /data/pocket-shot.db) shows up as a directory, which SQLite cannot open.
+    if (existsSync(path) && statSync(path).isDirectory()) {
+      throw new Error(`DB_PATH ${path} is a directory, not a database file. Mount the volume at its folder (${dirname(path)}), not at the file itself.`);
+    }
+    mkdirSync(dirname(path), { recursive: true });
+  }
+  let db: DB;
+  try {
+    db = new Database(path);
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    if (code === 'SQLITE_CANTOPEN' || code === 'SQLITE_READONLY') {
+      throw new Error(`Cannot open the database at ${path} (${code}). The folder ${dirname(path)} must exist and be writable by this process (uid ${process.getuid?.() ?? '?'}); for a Docker volume, mount it at ${dirname(path)}.`, { cause: e });
+    }
+    throw e;
+  }
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');

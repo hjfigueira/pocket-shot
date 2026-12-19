@@ -41,7 +41,19 @@ Tests and types: `npm test` · `npm run typecheck`.
 | `MAX_NARRATORS_PER_ROOM` | `4` | Narrator limit |
 | `MAX_CONNECTIONS_PER_IP` | `20` | Open WebSocket connections per client IP |
 | `TRUST_PROXY` | `0` (`1` in the container) | Reverse proxies in front that append to `X-Forwarded-For` (Traefik/Dokploy = 1). With `0` the header is ignored. Wrong values either let clients forge their IP (too high) or put everyone behind one IP for rate limits (too low). |
+| `CLIENT_URL` | *(unset; `http://localhost:5173/` under `npm run dev`)* | Dev only: where the health check looks for the client dev server. Unset in production, where the client is the built files. |
 | `ALLOWED_ORIGINS` | *(empty)* | Extra origins allowed to open the WebSocket, comma separated; the site's own host is always allowed |
+
+### Health check
+
+`GET /healthz` (also `/api/health`, which works through the Vite proxy in dev) returns `200` and
+`{"ok":true,"server":true,"db":true,"client":true}` when everything is up, and `503` with the failing part `false` otherwise:
+
+- **server**: the HTTP/WebSocket server is accepting connections (false during shutdown);
+- **db**: SQLite answers a query;
+- **client**: the built client (`index.html` in `STATIC_DIR`) can be served; in dev, the Vite server at `CLIENT_URL` answers.
+
+The Docker `HEALTHCHECK` uses it, so a container without the client build or with a broken database shows as unhealthy.
 
 ### Security limits
 

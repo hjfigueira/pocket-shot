@@ -1,24 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import type { AddressInfo } from 'node:net';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer } from 'node:http';
 import { openDb, type DB } from '../server/src/db.js';
 import { Store } from '../server/src/store.js';
 import { Hub } from '../server/src/hub.js';
 import { clientIp, createHttpServer } from '../server/src/http.js';
 import type { ServerMsg } from '../shared/protocol.js';
 
-let db: DB, store: Store, hub: Hub, server: ReturnType<typeof createHttpServer>, base: string;
+let db: DB, store: Store, hub: Hub, server: ReturnType<typeof createHttpServer>, base: string, staticDir: string;
 let clock = Date.now();
 
 beforeEach(async () => {
   db = openDb(':memory:');
   store = new Store(db, () => clock);
   hub = new Hub(store, () => 3);
-  server = createHttpServer(store, hub, '/nonexistent');
+  // a built client is just index.html here
+  staticDir = mkdtempSync(join(tmpdir(), 'pocket-shot-client-'));
+  writeFileSync(join(staticDir, 'index.html'), '<!doctype html><title>t</title>');
+  server = createHttpServer(store, hub, staticDir, { clientUrl: undefined });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
-afterEach(async () => { hub.close(); await new Promise((r) => server.close(r)); db.close(); });
+afterEach(async () => { hub.close(); await new Promise((r) => server.close(r)); if (db.open) db.close(); rmSync(staticDir, { recursive: true, force: true }); });
 
 /** A test client that queues every message it receives. */
 async function client() {
@@ -200,5 +207,44 @@ describe('clientIp', () => {
   it('takes the address the trusted proxy appended, not a forged one', () => {
     expect(clientIp(req('6.6.6.6, 1.2.3.4'), 1)).toBe('1.2.3.4');
     expect(clientIp(req('1.2.3.4'), 1)).toBe('1.2.3.4');
+  });
+});
+
+describe('health check', () => {
+  const health = async (path = '/healthz') => { const r = await fetch(`http://${base}${path}`); return { status: r.status, body: await r.json() }; };
+
+  it('is 200 with every part up, on /healthz and /api/health', async () => {
+    expect(await health()).toEqual({ status: 200, body: { ok: true, server: true, db: true, client: true } });
+    expect((await health('/api/health')).status).toBe(200);
+  });
+
+  it('is 503 when the client files are missing', async () => {
+    rmSync(join(staticDir, 'index.html'));
+    expect(await health()).toEqual({ status: 503, body: { ok: false, server: true, db: true, client: false } });
+  });
+
+  it('is 503 when the database is down', async () => {
+    db.close();
+    const h = await health();
+    expect(h.status).toBe(503);
+    expect(h.body).toMatchObject({ ok: false, db: false });
+  });
+
+  it('is 503 once the server is shutting down', async () => {
+    hub.close();
+    expect(await health()).toMatchObject({ status: 503, body: { server: false } });
+  });
+
+  it('in dev, probes the client dev server at CLIENT_URL', async () => {
+    const vite = createServer((_q, r) => r.end('ok'));
+    await new Promise<void>((r) => vite.listen(0, '127.0.0.1', r));
+    const up = `http://127.0.0.1:${(vite.address() as AddressInfo).port}/`;
+    const h1 = createHttpServer(store, hub, '/no-build', { clientUrl: up });
+    await new Promise<void>((r) => h1.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(h1.address() as AddressInfo).port}/healthz`;
+    expect((await (await fetch(url)).json()).client).toBe(true);
+    await new Promise((r) => vite.close(r));
+    expect(await (await fetch(url)).json()).toMatchObject({ ok: false, client: false });
+    await new Promise((r) => h1.close(r));
   });
 });
