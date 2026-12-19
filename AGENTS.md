@@ -1,0 +1,70 @@
+# Pocket Shot: how agents work here
+
+Pocket Shot is a companion app for One Page RPG: a Node 22 + TypeScript server (`server/`), a Vite client
+(`client/`), code shared by both (`shared/`) and SQLite. Tests live in `test/` (Vitest).
+
+```
+npm run dev         # server on :3000, client on :5173
+npm run typecheck
+npm test
+npm run build
+```
+
+## The rule above all others
+
+**The code is read by people without AI tools.** Prefer the plain solution: small functions, clear names,
+no clever abstractions, no new dependency unless it saves real work. A comment explains *why*, never *what*.
+If a change makes the code harder to follow, it is the wrong change.
+
+## Workflow for every feature
+
+Each step has a skill in `.claude/skills/` and runs in its own agent. Run the steps in order. A step starts only
+after the previous one's outcome exists and the user has accepted it.
+
+| # | Step | Skill | Outcome |
+|---|------|-------|---------|
+| 1 | Refine the prompt | `refine-prompt` | `.specs/prompts/<feature>.md` |
+| 2 | Impact analysis | `impact-analysis` | new or changed ADRs in `.specs/adr/`, impact report |
+| 3 | Sketch the behaviour | `write-specs` | `.specs/features/<feature>*.feature` |
+| 4 | Design the structure | `design-architecture` | Mermaid diagrams in `.specs/diagrams/<feature>.md` |
+| 5 | Implement | `implement-feature` | code and tests, all checks green |
+| 6 | Security review | `security-audit` | `.specs/debt/<feature>.md` |
+
+`<feature>` is a short kebab-case name chosen in step 1 (for example `recovery-key`) and used by every later step.
+
+Small fixes (a typo, a one-line bug) may skip steps 1–4, but never skip tests or step 6 when the change
+touches input, auth, storage or the network.
+
+## Stop and ask
+
+A step agent cannot talk to the user. Every skill therefore ends its report with two sections:
+
+- **Questions**: decisions only the user can make.
+- **Deviations**: anything that differs from the refined prompt, the ADRs, the `.feature` files or the diagrams,
+  or anything the step had to assume.
+
+If either section is not empty, **stop**. Ask the user, record the answer in the right file (prompt, ADR,
+spec or diagram), then rerun the step. Never resolve a deviation silently, and never let a later step
+"fix" an earlier artifact without saying so.
+
+## Where things live
+
+```
+.specs/
+  prompts/    refined prompts, one per feature (step 1)
+  adr/        architecture decision records, NNNN-title.md (step 2)
+  features/   Gherkin specs (step 3)
+  diagrams/   Mermaid class / sequence / flow diagrams (step 4)
+  debt/       security findings and other known debt (step 6)
+```
+
+Specs and diagrams describe the system as it is after the feature ships. Keep them in step with the code:
+a change to behaviour changes its `.feature` file in the same commit.
+
+## Ground rules for every step
+
+- Read before writing: the relevant code, ADRs, specs and diagrams.
+- Change only what the step owns. Step 5 is the only step that edits code.
+- Commit nothing and push nothing; the user decides when.
+- Secrets never appear in code, specs, logs or reports.
+- Write in plain English; specs and UI text follow the app's languages (PT and EN) where relevant.
