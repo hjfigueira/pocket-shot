@@ -1,5 +1,7 @@
 # Recovery key: design
 
+> **Partly replaced by [`recovery-id.md`](recovery-id.md)** (2026-12-19): the key screen (flow 1), recovery (flow 2, now from the home User ID field), the issued key (flow 4), `qr.ts`/`recoveryUrl` and key format follow that design. This file stays as the record of the earlier feature.
+
 Step 4 of the feature workflow, 2026-12-19. Inputs: `.specs/prompts/recovery-key.md`, ADRs 01.01–03.05,
 `recovery-key.feature`, `account-recovery.feature`, `narrator-access-management.feature`.
 

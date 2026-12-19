@@ -1,19 +1,45 @@
-# Local run, or as a Dokploy "Compose" app. In Dokploy you can also use the Dockerfile directly (see README).
+# Local run only: plain HTTP on every interface, no reverse proxy, cleanup off, loose limits.
+# Do not host publicly with this file; production uses the Dockerfile image (TRUST_PROXY=1, behind TLS). See README.
+version: '3.8'
+
 services:
   pocket-shot:
-    build: .
-    image: ghcr.io/hjfigueira/pocket-shot:latest
-    restart: unless-stopped
+    build:
+      context: .
+    container_name: pocket-shot
     ports:
-      # only this machine; put a TLS reverse proxy (Traefik/Dokploy) in front for public access
-      - '127.0.0.1:3000:3000'
-    environment:
-      # one reverse proxy in front (Traefik/Dokploy) appends the client IP to X-Forwarded-For; 0 without a proxy
-      TRUST_PROXY: 1
-      INACTIVE_DAYS: 365
-      CLEANUP_INTERVAL_HOURS: 24
-      MAX_PLAYERS_PER_ROOM: 8
+      - '3000:3000'
     volumes:
       - pocket-shot-data:/data
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_PATH: /data/pocket-shot.db
+      STATIC_DIR: /app/dist/client
+      TRUST_PROXY: 0
+      MAX_CONNECTIONS_PER_IP: 4
+      ROOMS_PER_MINUTE: 24
+      CLEANUP_INTERVAL_HOURS: 0
+    restart: unless-stopped
+    networks:
+      - pocket-shot-network
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+
+networks:
+  pocket-shot-network:
+    name: pocket-shot-network
+    driver: bridge
+
 volumes:
   pocket-shot-data:
+    name: pocket-shot-data

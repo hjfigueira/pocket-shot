@@ -4,6 +4,10 @@ import { qrSvg } from './room/qr';
 import { installMode, onInstallChange, promptInstall } from './pwa';
 import { isRoomCode, normalizeCode, type Role } from '../../shared/protocol';
 import { esc, findElement } from './room/util';
+import { confirmDialog } from './dialog';
+import { recover } from './recover';
+import { joinPlan } from './userid';
+import type { EnterOpts } from './main';
 export const langSwitch = () =>
   `<div class="lang" role="group" aria-label="${t().language}">${(['pt', 'en'] as Lang[])
     .map((l) => `<button type="button" data-lang="${l}" aria-pressed="${getLang() === l}">${l.toUpperCase()}</button>`)
@@ -56,19 +60,45 @@ const savedName = (code: string, role: Role) => {
   return e?.token ? e.name : undefined;
 };
 
+type Enter = (code: string, role: Role, name: string, opts?: EnterOpts) => void;
+
+/** What the home screen opens with: a room code (from /r/CODE) and a User ID (from an old #k= link or a failed recovery). */
+export interface HomePrefill {
+  code?: string;
+  userId?: string;
+}
+
 /** Role choice comes first, then create or join. */
-export function renderHome(
-  root: HTMLElement,
-  enter: (code: string, role: Role, name: string) => void,
-  notice?: HomeNotice,
-  prefill?: string,
-) {
+export function renderHome(root: HTMLElement, enter: Enter, notice?: HomeNotice, prefill: HomePrefill = {}) {
   document.body.className = 'home';
   off?.();
   const p = profile.load();
   const noticeText = typeof notice === 'string' ? notice : notice?.text;
   const joinNew = typeof notice === 'object' ? notice.joinNew : undefined;
-  let code = prefill ?? joinNew?.code ?? '';
+  let code = prefill.code ?? joinNew?.code ?? '';
+
+  // The User ID field (ADR 02.05) holds the ID this device has for the room code and role, refilled whenever either
+  // changes. `uidFor` is the code and role it was filled for. A value the user typed stays until there is a saved ID
+  // to show instead, so pasting the ID before typing the code does not lose it.
+  let uid = '',
+    uidFor = '',
+    uidTyped = false;
+  const uidKey = (role: Role) => (isRoomCode(code) ? `${code}:${role}` : '');
+  const refillUid = (role: Role) => {
+    const key = uidKey(role);
+    if (key === uidFor) return;
+    uidFor = key;
+    const saved = key ? rooms.get(code, role)?.token : undefined;
+    if (saved || !uidTyped) {
+      uid = saved ?? '';
+      uidTyped = false;
+    }
+  };
+  if (prefill.userId && isRoomCode(code)) {
+    uid = prefill.userId;
+    uidFor = uidKey(p.role);
+    uidTyped = true;
+  } else refillUid(p.role);
   const draw = () => {
     const L = t();
     const recent = rooms.list().slice(0, 6);
@@ -82,6 +112,8 @@ ${(['player', 'gm'] as Role[]).map((r) => `<label class="role"><input type="radi
 <button type="button" class="primary" id="create">${L.createRoom}</button>
 <div class="sep"><span>${L.or}</span></div>
 <div class="joinrow"><label class="fieldset grow"><span>${L.roomCode}</span><input id="code" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text" placeholder="ABCD2345" value="${esc(code)}"></label><button type="button" class="primary" id="join">${L.join}</button></div>
+<label class="fieldset uidfield"><span>${L.userId}</span><input id="uid" maxlength="100" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" aria-describedby="uid-hint" value="${esc(uid)}"></label>
+<p class="uid-hint" id="uid-hint">${L.userIdHint}</p>
 <p class="err" id="err" role="alert"></p>
 <div class="fabs">
 ${installMode() ? `<button type="button" class="fab" id="install" aria-label="${L.install}" title="${L.install}">${ICON_INSTALL}</button>` : ''}
@@ -91,20 +123,29 @@ ${recent.length ? `<section class="recent"><h2>${L.recent}</h2><ul>${recent.map(
 </div>`;
     const nameIn = findElement(root, '#nm', HTMLInputElement);
     const codeIn = findElement(root, '#code', HTMLInputElement);
+    const uidIn = findElement(root, '#uid', HTMLInputElement);
+    const selectedRole = () => (root.querySelector('input[name=role]:checked') as HTMLInputElement).value as Role;
+    const showUid = () => {
+      refillUid(selectedRole());
+      uidIn.value = uid;
+    };
     const joinButton = findElement(root, '#join', HTMLButtonElement);
     const err = (m: string) => (findElement(root, '#err', HTMLParagraphElement).textContent = m);
-    const read = () => {
+    /** Saves name and role; the name is checked only where a new character or room needs it. */
+    const readChoice = () => {
       const name = nameIn.value.replace(/\s+/g, ' ').trim();
-      const role = (root.querySelector('input[name=role]:checked') as HTMLInputElement).value as Role;
+      const role = selectedRole();
       p.name = name;
       p.role = role;
       profile.save(p);
-      if (!name) {
-        err(L.needName);
-        nameIn.focus();
-        return null;
-      }
       return { name, role };
+    };
+    const read = () => {
+      const v = readChoice();
+      if (v.name) return v;
+      err(L.needName);
+      nameIn.focus();
+      return null;
     };
     root
       .querySelectorAll<HTMLButtonElement>('[data-lang]')
@@ -117,14 +158,21 @@ ${recent.length ? `<section class="recent"><h2>${L.recent}</h2><ul>${recent.map(
       r.addEventListener('change', () => {
         p.role = r.value as Role;
         profile.save(p);
+        showUid();
       }),
     );
     codeIn.addEventListener('input', () => {
       code = codeIn.value = normalizeCode(codeIn.value);
+      showUid();
     });
-    codeIn.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') joinButton.click();
+    uidIn.addEventListener('input', () => {
+      uid = uidIn.value;
+      uidTyped = true;
     });
+    for (const input of [codeIn, uidIn])
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') joinButton.click();
+      });
     const create = async () => {
       const v = read();
       if (!v) return;
@@ -140,19 +188,51 @@ ${recent.length ? `<section class="recent"><h2>${L.recent}</h2><ul>${recent.map(
       }
     };
     findElement(root, '#create', HTMLButtonElement).addEventListener('click', () => void create());
-    joinButton.addEventListener('click', () => {
-      const v = read();
-      if (!v) return;
+    // returning or recovering uses the name stored for the character, so only a new character needs the name field
+    const join = async () => {
+      const v = readChoice();
       if (!isRoomCode(code)) {
         err(L.needCode);
         codeIn.focus();
         return;
       }
-      enter(code, v.role, savedName(code, v.role) ?? v.name);
-    });
+      const saved = rooms.get(code, v.role);
+      const held = saved?.token ? { token: saved.token, name: saved.name } : undefined;
+      const plan = joinPlan(uidIn.value, held);
+      if (plan.t === 'invalid') {
+        err(L.userIdInvalid);
+        uidIn.focus();
+        return;
+      }
+      if (plan.t === 'saved') {
+        enter(code, v.role, savedName(code, v.role) ?? v.name);
+        return;
+      }
+      if (plan.t === 'new') {
+        if (!read()) return;
+        if (held && plan.ask) {
+          if (!(await confirmDialog(L.joinNewAsk(plan.ask), L.joinNew, L.cancel))) {
+            uid = uidIn.value = held.token;
+            uidTyped = false;
+            return;
+          }
+          // only that character's key and sheet copy: a narrator invite key stays, so a new narrator can still join
+          rooms.forgetKey(code, v.role, held.token);
+        }
+        enter(code, v.role, v.name);
+        return;
+      }
+      // any error brings the home screen back with the code and the ID as typed, to fix or retry
+      const typed = uidIn.value;
+      joinButton.disabled = true;
+      await recover(code, plan.key, enter, (again) => renderHome(root, enter, again, { code, userId: typed }));
+    };
+    joinButton.addEventListener('click', () => void join());
     if (joinNew) {
       root.querySelector('#joinnew')?.addEventListener('click', () => {
         code = codeIn.value = joinNew.code;
+        uid = uidIn.value = '';
+        uidTyped = true;
         joinButton.click();
       });
     }

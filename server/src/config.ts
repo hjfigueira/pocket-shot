@@ -13,6 +13,8 @@ export const config = {
   maxNarratorsPerRoom: num(process.env.MAX_NARRATORS_PER_ROOM, 4),
   /** Open WebSocket connections allowed per client IP. */
   maxConnectionsPerIp: num(process.env.MAX_CONNECTIONS_PER_IP, 20),
+  /** Rooms one client IP may create per minute. The UI tests raise it: they create many rooms from one address. */
+  roomsPerMinute: num(process.env.ROOMS_PER_MINUTE, 10),
   /**
    * Reverse proxies in front of the server that append to X-Forwarded-For (Traefik/Dokploy = 1).
    * 0 = use the socket address and ignore the header, which clients can forge.

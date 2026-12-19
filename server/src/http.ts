@@ -88,7 +88,7 @@ export function createHttpServer(store: Store, hub: Hub, staticDirIn: string, op
   const trustProxy = opts.trustProxy ?? config.trustProxy;
   const allowedOrigins = opts.allowedOrigins ?? config.allowedOrigins;
   const clientUrl = 'clientUrl' in opts ? opts.clientUrl : config.clientUrl;
-  const creations = new RateLimiter(10, 60_000);
+  const creations = new RateLimiter(config.roomsPerMinute, 60_000);
 
   const serveStatic = (req: IncomingMessage, res: ServerResponse) => {
     let path: string;

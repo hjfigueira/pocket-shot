@@ -3,11 +3,11 @@ Feature: Install and app QR buttons on the home page
   I want quick buttons to install the app and to show its QR code
   So that I can keep it on my phone and people at the table can open it without typing the address
 
-  Both are round buttons under the room code field.
+  Both are round buttons under the "User ID" field, which sits directly below the room code field.
 
   Scenario: The QR button is always there
     When I open the home page
-    Then I see a round "Show app QR" button under the room code field
+    Then I see a round "Show app QR" button under the "User ID" field
     And no QR code is shown
 
   Scenario: Showing the QR code

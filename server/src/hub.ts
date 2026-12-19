@@ -6,6 +6,7 @@ import { normalizeSheet, emptySheet, type Sheet } from '../../shared/sheet.js';
 import { RateLimiter } from './limiter.js';
 import { rollTest, type D6, cryptoD6 } from '../../shared/dice.js';
 import {
+  canonicalKey,
   isRoomCode,
   normalizeCode,
   type AccessInfo,
@@ -431,10 +432,11 @@ export class Hub {
         this.tokenMiss(c, code);
         return;
       }
-      token = msg.token;
+      // the device stores what comes back in 'joined', so it must be the form the server hashed
+      token = canonicalKey(msg.token);
       // the creator's key is the exception: a copy must not take the room for good (ADR 02.03, S7)
       if (msg.recover === true && member.id !== this.store.creatorOf(code)) {
-        // a recovery link works once: this device gets a new key and the character's other connections leave (ADR 02.02).
+        // a recovery by typed User ID works once: this device gets a new key and the character's other connections leave (ADR 02.04).
         // This connection is not attached yet, so it is not among them.
         token = this.store.replaceKey(member.id);
         this.dropMember(code, member.id, { t: 'error', code: 'key_invalid' });

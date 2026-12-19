@@ -1,17 +1,22 @@
 Pocket Shot — architecture decision records
 
 Each line: id, decision, file in .specs/adr/. Template: .specs/adr/_template.md
-"was" names the long ADR (before 2026-12-19 split) a decision came from.
+"was" names the long ADR (before 2026-12-19 split) a decision came from; "new" marks ADRs written after it.
+"Superseded by NN.NN" marks a decision that no longer holds; read the newer one.
 
 01 Identity — who a member is
-   01.01  The recovery key is the member token                 01.01-identity-key-is-the-member-token.md       was 0001
-   01.02  A key travels only in the URL fragment                01.02-identity-key-only-in-url-fragment.md      was 0001
+   01.01  The recovery key is the member token                 01.01-identity-key-is-the-member-token.md       was 0001  Superseded by 01.04
+   01.02  A key travels only in the URL fragment                01.02-identity-key-only-in-url-fragment.md      was 0001  Superseded by 01.05
    01.03  A key that no longer works fails, never creates       01.03-identity-stale-key-fails.md               was 0004
+   01.04  The key is the member token, a UUID v4 (User ID)      01.04-identity-key-is-a-uuid.md                 new   Accepted
+   01.05  A key travels only inside WebSocket messages          01.05-identity-key-only-in-websocket-messages.md new  Accepted
 
 02 Recovery — getting a character back on a new device
    02.01  Ask who a key belongs to before joining               02.01-recovery-identify-before-join.md          was 0003
-   02.02  A recovery link works once                            02.02-recovery-links-are-single-use.md          was 0005
+   02.02  A recovery link works once                            02.02-recovery-links-are-single-use.md          was 0005  Superseded by 02.04
    02.03  The room creator's key is not used up                 02.03-recovery-creator-key-is-reusable.md       was 0005
+   02.04  A recovery by typed User ID works once                02.04-recovery-by-typed-id-is-single-use.md     new   Accepted
+   02.05  The home User ID field decides new, return, recover   02.05-recovery-user-id-field-on-home.md         new   Accepted
 
 03 Access — narrators managing keys and characters
    03.01  Revocation lives on the members row                   03.01-access-revoke-on-the-members-row.md       was 0002
@@ -19,6 +24,7 @@ Each line: id, decision, file in .specs/adr/. Template: .specs/adr/_template.md
    03.03  How a new key is made and handed over                 03.03-access-new-key-messages.md                was 0001, 0003
    03.04  Access details go to narrators only                   03.04-access-details-for-narrators-only.md      was 0003
    03.05  Delete and remove keep `kick` on the wire             03.05-access-delete-and-remove-use-kick.md      was 0003
+   03.06  A key is shown as text with Copy; no QR, print, share 03.06-access-key-shown-as-text-with-copy.md     new   Accepted
 
 04 Creator — the room's protected narrator
    04.01  The room's first narrator is recorded as creator      04.01-creator-first-narrator-is-recorded.md     was 0006

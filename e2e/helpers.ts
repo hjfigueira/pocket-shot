@@ -28,8 +28,8 @@ export async function closeKeyScreen(page: Page): Promise<void> {
   await expect(screen).toBeHidden();
 }
 
-/** The recovery link this device holds for a room and role (the same link its QR code encodes). */
-export async function recoveryLink(page: Page, code: string, role: 'player' | 'gm'): Promise<string> {
+/** The User ID this device holds for a room and role (what its key screen shows and its home field is filled with). */
+export async function userIdOf(page: Page, code: string, role: 'player' | 'gm'): Promise<string> {
   const token = await page.evaluate(
     ([c, r]) => {
       const rooms = JSON.parse(localStorage.getItem('pocket-shot:rooms') ?? '{}') as Record<string, { token?: string }>;
@@ -38,5 +38,13 @@ export async function recoveryLink(page: Page, code: string, role: 'player' | 'g
     [code, role],
   );
   expect(token).not.toBe('');
-  return `/r/${code}#k=${token}`;
+  return token;
+}
+
+/** Types a room code and a User ID on the home screen and presses Join (no name: the room's name is used). */
+export async function joinWithId(page: Page, code: string, id: string): Promise<void> {
+  await page.goto('/');
+  await page.getByLabel('Room code').fill(code);
+  await page.getByLabel('User ID').fill(id);
+  await page.getByRole('button', { name: 'Join' }).click();
 }

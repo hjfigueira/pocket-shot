@@ -102,6 +102,18 @@ html:has(body.home) {
 .fieldset input:focus {
   border-bottom-width: 3px;
 }
+/* home: the User ID field under the room code; 14 px mono fits a 36-character UUID on a 360 px phone */
+.uidfield {
+  margin: 12px 0 0;
+}
+#uid {
+  font: 600 14px/1 var(--mono);
+}
+.uid-hint {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #555;
+}
 #code {
   font-family: var(--mono);
   letter-spacing: 0.18em;
@@ -663,7 +675,7 @@ html:has(body.home) {
   font-size: 0.85rem;
 }
 
-/* home: round buttons under the room code (install, app QR) and the full-screen overlay they open */
+/* home: round buttons under the User ID field (install, app QR) and the full-screen overlay they open */
 .fabs {
   display: flex;
   justify-content: center;
@@ -789,10 +801,6 @@ html:has(body.home) {
   font: 700 20px/1.2 var(--sans);
   text-transform: uppercase;
 }
-.ks-body .qr {
-  width: min(80vw, 60vh, 22rem);
-  margin: 0 auto;
-}
 .ks-body p {
   margin: 6px 0;
   overflow-wrap: anywhere;
@@ -803,6 +811,14 @@ html:has(body.home) {
 }
 .ks-name {
   font: 600 18px/1.2 var(--sans);
+}
+.ks-id {
+  margin: 12px 0;
+  padding: 10px 8px;
+  border: 1.5px dashed #000;
+  font: 600 15px/1.4 var(--mono);
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 .ks-date {
   color: #555;
@@ -837,8 +853,9 @@ html:has(body.home) {
   background: #000;
   color: #fff;
 }
-.print-only {
-  display: none;
+.ks-status {
+  min-height: 1.4em;
+  font-weight: 600;
 }
 
 /* narrator: access details in a player's card */
@@ -855,29 +872,4 @@ html:has(body.home) {
   color: #fff;
   font: 600 11px/1.4 var(--mono);
   text-transform: uppercase;
-}
-
-/* printing the recovery key: only the key screen, without buttons */
-@media print {
-  body.print-key {
-    height: auto;
-    overflow: visible;
-  }
-  body.print-key > :not(.keyscreen) {
-    display: none !important;
-  }
-  .keyscreen {
-    position: static;
-    overflow: visible;
-  }
-  .keyscreen .ks-actions,
-  .keyscreen .screen-only {
-    display: none !important;
-  }
-  .keyscreen .print-only {
-    display: block;
-  }
-  .ks-body .qr {
-    width: 9cm;
-  }
 }

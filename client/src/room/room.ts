@@ -34,7 +34,7 @@ export class Room {
    * the server may answer as another character (see join()), and an edit queued for the old one must not reach it.
    */
   private confirmed = false;
-  /** Opened from a recovery link: the first join asks for a new key (ADR 02.02); cleared once joined. */
+  /** Opened by recovering with a typed User ID: the first join asks for a new key (ADR 02.04); cleared once joined. */
   private recoverPending: boolean;
   private closeKeyScreen?: () => void;
 
@@ -491,7 +491,7 @@ export class Room {
     if (saved?.token) this.showKey(saved.name, saved.token, saved.keyCreatedAt);
   }
 
-  /** `recovered`: the key was just made by opening a recovery link, so the old printout no longer works. */
+  /** `recovered`: the key was just made by recovering with a typed User ID, so the old one no longer works. */
   private showKey(name: string, token: string, createdAt: number | undefined, recovered = false) {
     this.closeKeyScreen?.();
     this.closeKeyScreen = openKeyScreen({ code: this.code, name, token, createdAt, recovered });

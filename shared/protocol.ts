@@ -29,7 +29,7 @@ export type ClientMsg =
       token?: string;
       sheet?: Sheet;
       /** Narrator key, needed to join as a new narrator. */ gmKey?: string;
-      /** Only on the first join after opening a recovery link: the key is replaced and the member's other connections are cut off. */ recover?: true;
+      /** Only on the first join after typing a User ID this device did not hold: the key is replaced and the member's other connections are cut off. */ recover?: true;
     }
   | { t: 'sheet'; sheet: Sheet }
   | { t: 'roll'; attrs: [number, number] }
@@ -38,7 +38,7 @@ export type ClientMsg =
   | { t: 'rename'; name: string }
   /** Narrator asks for a fresh narrator invite key (replaces the previous one). */
   | { t: 'gmInvite' }
-  /** Asks who a recovery key belongs to, without joining. */
+  /** Asks who a User ID (recovery key) belongs to, without joining, before recovering with it. */
   | { t: 'identify'; code: string; token: string }
   /** Replaces the sender's own key; every other device using the old one is disconnected. */
   | { t: 'renewKey' }
@@ -104,3 +104,28 @@ export const normalizeCode = (s: string) =>
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, ROOM_CODE_LENGTH);
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HEX32 = /^[0-9a-f]{32}$/i;
+/** Keys made before User IDs were UUIDs: 24 random bytes in base64url. */
+const LEGACY_KEY = /^[A-Za-z0-9_-]{32}$/;
+
+/**
+ * The form of a key the server hashes: a UUID in lower case. Older base64url keys are case-sensitive, so anything that
+ * is not a hyphenated UUID is left as it is (ADR 01.04).
+ */
+export const canonicalKey = (s: string) => (UUID.test(s) ? s.toLowerCase() : s);
+
+/**
+ * A User ID as the user typed it, in its canonical form, or null when it cannot be one: surrounding spaces and capitals
+ * are fine, and so is a UUID without hyphens; an older 32-character key is taken as it is.
+ */
+export function parseUserId(input: string): string | null {
+  const s = input.trim();
+  if (UUID.test(s)) return s.toLowerCase();
+  if (HEX32.test(s)) {
+    const h = s.toLowerCase();
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+  return LEGACY_KEY.test(s) ? s : null;
+}

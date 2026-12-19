@@ -9,7 +9,7 @@ Companion app for **One Page RPG**: an interactive character sheet, the rules, r
 - **Room code:** 8 characters without look-alikes (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`); rooms created before this keep their 6. Link: `https://<domain>/r/CODE`.
 - **Recent rooms** (and their tokens and narrator keys) live only in the browser's `localStorage`; the server never receives the list.
 - **Identity:** on joining, the server issues a token tied to the room and role, stored on the device (`localStorage`). Coming back with the same token resumes the same participant and sheet. The server keeps only the token's SHA-256 hash.
-- **Recovery key:** that token is also the member's recovery key. After a first join (new player, room creator, narrator via narrator link) the device shows it once as a printable QR code of `/r/CODE#k=KEY`; later it is in the menu (*Recovery key*). Scanning it on another device joins the room as that member with the name stored on the server; if the device already holds another member of that role, it asks before switching. A recovery link works once (except the room creator's, so a copy cannot take the room: the creator cuts a copy off with *New key*): opening it moves the character to the new device, which gets a new key to print, and the old printout and every other device of that character stop working (*This key is no longer valid.*). Opening a key this device already holds changes nothing. A key a narrator gives works once in the same way. An open tab follows the character the device plays: if another tab switched to someone else, the tab becomes that character when it reconnects, and its unsent edits stay on the device for their own character. The key is only in the URL fragment, so it never reaches the server in a request line or logs. *New key* in the menu replaces the key: every other device using the old one leaves the room. A key that no longer works (replaced, revoked, deleted character, or a made-up one) never creates a new member: the device shows *This key is no longer valid.* with a *Join as a new character* button.
+- **Recovery key (User ID):** that token is also the member's recovery key, shown as a **User ID**: a lowercase UUID v4 such as `3f2a9c1e-7b4d-4e8a-9f0c-2d6b1a5e8c47` (keys made before this keep their older form and still work). After a first join (new player, room creator, narrator via narrator link) the device shows it once as text with *Copy* and *Close* (no QR code, print or share); later it is in the menu (*Recovery key*). The home screen has a *User ID* field under the room code, filled with the ID this device holds for that code and the chosen role: *Join* with it unchanged is an ordinary return; an empty field joins as a new character (asking first if the device already plays one); another ID recovers that member with the name and role stored on the server (capitals, surrounding spaces and missing hyphens are fine; if the device already holds another member of that role, it asks before switching). A recovery by typed ID works once (except the room creator's, so a copy cannot take the room: the creator cuts a copy off with *New key*): it moves the character to the new device, which gets a new ID to write down, and the old ID and every other device of that character stop working (*This key is no longer valid.*). Typing the ID this device already holds changes nothing. An ID a narrator gives works once in the same way. An open tab follows the character the device plays: if another tab switched to someone else, the tab becomes that character when it reconnects, and its unsent edits stay on the device for their own character. The ID travels only inside WebSocket messages, never in a URL. Old recovery links (`/r/CODE#k=KEY`) no longer join by themselves: they fill the room code and User ID on the home screen and remove the key from the address bar. *New key* in the menu replaces the key: every other device using the old one leaves the room. A key that no longer works (replaced, revoked, deleted character, or a made-up one) never creates a new member: the device shows *This key is no longer valid.* with a *Join as a new character* button.
 - **Narrator tools for player characters:** *Revoke access* (locks every device out, keeps the character and sheet), *New key* (replaces the key and shows the new one once, only to that narrator, to hand over) and *Delete character* (removes character and sheet). Narrators see each player character's key date, last time online and number of open connections (two tabs count twice); players never get these details. Narrators cannot revoke or renew other narrators' keys.
 - **Player:** sees and edits only their own sheet, which is saved in SQLite (source of truth) with a local copy on the device. Offline edits are sent on reconnect and win over the server copy.
 - **Narrator:** sees every player's sheet in real time (read-only for now) and can remove a player from the room.
@@ -50,6 +50,7 @@ Tests and types: `npm test` · `npm run typecheck`.
 | `ROLL_HISTORY` | `50` | Rolls kept per room |
 | `MAX_NARRATORS_PER_ROOM` | `4` | Narrator limit |
 | `MAX_CONNECTIONS_PER_IP` | `20` | Open WebSocket connections per client IP |
+| `ROOMS_PER_MINUTE` | `10` | Rooms one client IP may create per minute |
 | `TRUST_PROXY` | `0` (`1` in the container) | Reverse proxies in front that append to `X-Forwarded-For` (Traefik/Dokploy = 1). With `0` the header is ignored. Wrong values either let clients forge their IP (too high) or put everyone behind one IP for rate limits (too low). |
 | `CLIENT_URL` | *(unset; `http://localhost:5173/` under `npm run dev`)* | Dev only: where the health check looks for the client dev server. Unset in production, where the client is the built files. |
 | `ALLOWED_ORIGINS` | *(empty)* | Extra origins allowed to open the WebSocket, comma separated; the site's own host is always allowed |
@@ -67,7 +68,7 @@ The Docker `HEALTHCHECK` uses it, so a container without the client build or wit
 
 ### Security limits
 
-- Room creation: 10 per minute per IP. Joins without a key: 30 per minute per IP; failed joins (unknown room, wrong narrator key, invalid recovery key): 20 per 10 minutes per IP. A working key (a saved one, a recovery link, `identify`) counts against neither, so a shared network blocked by someone's joins or guesses can still come back and recover; joining without a key from a blocked IP waits.
+- Room creation: 10 per minute per IP (`ROOMS_PER_MINUTE`). Joins without a key: 30 per minute per IP; failed joins (unknown room, wrong narrator key, invalid recovery key): 20 per 10 minutes per IP. A working key (a saved one, a typed User ID, `identify`) counts against neither, so a shared network blocked by someone's joins or guesses can still come back and recover; joining without a key from a blocked IP waits.
 - WebSocket: `MAX_CONNECTIONS_PER_IP` open connections per IP; at that cap the IP's oldest connection that has not joined a room is closed to make room, and only if all of them have joined is a new one refused (HTTP 429). 16 KB per message, 40 messages per second (then an error; far beyond that, disconnect), slow readers are dropped past 1 MB queued, and upgrades from other origins are refused.
 - Every response carries a strict Content-Security-Policy (no inline script or style), `frame-ancestors 'none'`, `nosniff` and `no-referrer`.
 
@@ -107,9 +108,10 @@ Run a **single replica**: SQLite and the presence state live in the container.
 
 ```
 client/            Vite + TypeScript, no framework
-  src/home.ts      role choice, create/join room, recent rooms
+  src/home.ts      role choice, create/join room, User ID field, recent rooms
   src/room/        room: shell (presence, rolls, menu), player and narrator views, recovery key screen
-  src/recover.ts   opening a recovery link (/r/CODE#k=KEY)
+  src/recover.ts   recovering with a User ID typed on the home screen
+  src/userid.ts    what Join does with the User ID field (return, new character, recover)
   src/sheet.ts     interactive sheet (also read-only for the narrator)
   src/content/     rules (PT/EN) and flyer CSS, generated from the flyer
 server/src/
@@ -125,8 +127,8 @@ test/              unit tests and WebSocket integration tests
 
 | Client → server | Effect |
 |---|---|
-| `join {code, role, name, token?, sheet?, gmKey?, recover?}` | joins the room; `sheet` is the local copy, used only the first time. A `token` that matches no valid member of that role gets `error key_invalid`. `recover: true` (first join after opening a recovery link) replaces the key (not for the room's creator), answers `joined` with the new one and sends `error key_invalid` to the member's other connections |
-| `identify {code, token}` | asks who a recovery key belongs to, without joining; answer `identity {code, role, memberId, name}` |
+| `join {code, role, name, token?, sheet?, gmKey?, recover?}` | joins the room; `sheet` is the local copy, used only the first time. A `token` that matches no valid member of that role gets `error key_invalid`. `recover: true` (first join after typing a User ID this device did not hold) replaces the key (not for the room's creator), answers `joined` with the new one and sends `error key_invalid` to the member's other connections |
+| `identify {code, token}` | asks who a User ID (recovery key) belongs to, without joining; a UUID matches in any case; answer `identity {code, role, memberId, name}` |
 | `renewKey` | replaces the sender's own key; answer `newKey`, other devices of that member get `error key_invalid` |
 | `issueKey {memberId}` · `revokeKey {memberId}` | narrator gives a player character a new key (answer `newKey`, to that connection only) or revokes it |
 | `sheet {sheet}` | saves the player's sheet and forwards it to narrators |

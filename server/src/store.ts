@@ -1,7 +1,13 @@
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { DB } from './db.js';
 import { normalizeSheet, type Sheet } from '../../shared/sheet.js';
-import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, type Role, type RollEntry } from '../../shared/protocol.js';
+import {
+  ROOM_CODE_ALPHABET,
+  ROOM_CODE_LENGTH,
+  canonicalKey,
+  type Role,
+  type RollEntry,
+} from '../../shared/protocol.js';
 import type { RollResult } from '../../shared/dice.js';
 
 export const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
@@ -59,13 +65,13 @@ export class Store {
     this.db.prepare('UPDATE rooms SET last_entered_at = ? WHERE code = ?').run(this.now(), code);
   }
 
-  /** The member whose current key this is; revoked keys never match. */
+  /** The member whose current key this is; revoked keys never match. A UUID matches in any case (ADR 01.04). */
   findMemberByToken(code: string, token: string): MemberRow | undefined {
     return this.db
       .prepare(
         'SELECT id, room_code, name, role FROM members WHERE room_code = ? AND token_hash = ? AND revoked_at IS NULL',
       )
-      .get(code, hashToken(token)) as MemberRow | undefined;
+      .get(code, hashToken(canonicalKey(token))) as MemberRow | undefined;
   }
 
   countMembers(code: string, role: Role): number {
@@ -106,8 +112,9 @@ export class Store {
       .run(memberId, code);
   }
 
+  /** A new member with a new key: a lowercase UUID v4, the User ID (ADR 01.04). */
   addMember(code: string, name: string, role: Role): { member: MemberRow; token: string } {
-    const token = randomBytes(24).toString('base64url');
+    const token = randomUUID();
     const member: MemberRow = { id: randomUUID(), room_code: code, name, role };
     this.db
       .prepare(
@@ -119,7 +126,7 @@ export class Store {
 
   /** Gives the member a new key (also after a revoke); the previous key stops working. */
   replaceKey(id: string): string {
-    const token = randomBytes(24).toString('base64url');
+    const token = randomUUID();
     this.db
       .prepare('UPDATE members SET token_hash = ?, key_created_at = ?, revoked_at = NULL WHERE id = ?')
       .run(hashToken(token), this.now(), id);

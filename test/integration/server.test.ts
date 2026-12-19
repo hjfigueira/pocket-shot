@@ -542,6 +542,52 @@ describe('recovery keys', () => {
     expect(back.joined.keyCreatedAt).toBe(joinedAt);
   });
 
+  describe('User IDs (UUID v4, ADR 01.04)', () => {
+    const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+    it('new User IDs share one readable form: new member, own new key, narrator new key, recovery', async () => {
+      const { code, gmKey } = await newRoom();
+      const rui = await joinAs(code, 'gm', 'Rui', { gmKey });
+      const ana = await joinAs(code, 'player', 'Ana');
+      expect(rui.joined.token).toMatch(UUID_V4);
+      expect(ana.joined.token).toMatch(UUID_V4);
+      ana.c.send({ t: 'renewKey' });
+      const renewed = await ana.c.next('newKey');
+      expect(renewed.token).toMatch(UUID_V4);
+      rui.c.send({ t: 'issueKey', memberId: ana.joined.you.id });
+      const issued = await nextWhere(rui.c, 'newKey', (m) => m.memberId === ana.joined.you.id);
+      expect(issued.token).toMatch(UUID_V4);
+      const back = await joinAs(code, 'player', 'Ana', { token: issued.token, recover: true });
+      expect(back.joined.token).toMatch(UUID_V4);
+    });
+
+    it('a User ID in capital letters is found by identify and join, and joined carries the standard form', async () => {
+      const { code, gmKey } = await newRoom();
+      const rui = await joinAs(code, 'gm', 'Rui', { gmKey });
+      const upper = rui.joined.token.toUpperCase();
+      const x = await client();
+      x.send({ t: 'identify', code, token: upper });
+      expect((await x.next('identity')).memberId).toBe(rui.joined.you.id);
+      // the creator's key is not used up by a recovery, so the same key comes back, in lower case
+      const back = await joinAs(code, 'gm', 'Rui', { token: upper, recover: true });
+      expect(back.joined.you.id).toBe(rui.joined.you.id);
+      expect(back.joined.token).toBe(rui.joined.token);
+      const plain = await joinAs(code, 'gm', 'Rui', { token: upper });
+      expect(plain.joined.token).toBe(rui.joined.token);
+    });
+
+    it('an older key still works and stays case-sensitive', async () => {
+      const code = await createRoom();
+      const ana = await joinAs(code, 'player', 'Ana');
+      const oldKey = 'aB3_dE6-gH9iJ2kL5mN8oP1qR4sT7uVw';
+      db.prepare('UPDATE members SET token_hash = ? WHERE id = ?').run(hashToken(oldKey), ana.joined.you.id);
+      const back = await joinAs(code, 'player', 'Ana', { token: oldKey });
+      expect(back.joined.you.id).toBe(ana.joined.you.id);
+      expect(back.joined.token).toBe(oldKey);
+      expect(await errorOf(code, 'player', oldKey.toLowerCase())).toBe('key_invalid');
+    });
+  });
+
   describe('a real key from a blocked network (S4)', () => {
     /** 20 made-up keys from this machine's IP: the failed-join limit is reached. */
     async function blockThisIp(code: string) {

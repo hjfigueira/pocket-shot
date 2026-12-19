@@ -16,6 +16,12 @@ export default defineConfig({
     url: `http://127.0.0.1:${PORT}/healthz`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
-    env: { PORT: String(PORT), STATIC_DIR: 'dist/client', DB_PATH: ':memory:', CLEANUP_INTERVAL_HOURS: '0' },
+    env: {
+      PORT: String(PORT),
+      STATIC_DIR: 'dist/client',
+      DB_PATH: ':memory:',
+      CLEANUP_INTERVAL_HOURS: '0',
+      ROOMS_PER_MINUTE: '1000',
+    },
   },
 });

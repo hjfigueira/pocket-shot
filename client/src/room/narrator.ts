@@ -50,17 +50,9 @@ export class NarratorView implements RoleView {
 
   /** A key this narrator just gave a player: shown once, never saved on this device. */
   private showIssuedKey(memberId: string, token: string, createdAt: number) {
-    const L = t(),
-      name = this.ctx.state.members.find((x) => x.id === memberId)?.name ?? '';
+    const name = this.ctx.state.members.find((x) => x.id === memberId)?.name ?? '';
     this.closeIssuedKey?.();
-    this.closeIssuedKey = openKeyScreen({
-      code: this.ctx.code,
-      name,
-      token,
-      createdAt,
-      issued: true,
-      onShare: (url) => this.ctx.share(url, L.shareKeyText(name), L.keyCopied),
-    });
+    this.closeIssuedKey = openKeyScreen({ code: this.ctx.code, name, token, createdAt, issued: true });
   }
 
   slides(): Slide[] {
