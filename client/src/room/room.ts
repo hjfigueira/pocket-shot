@@ -5,6 +5,7 @@ import { rooms } from '../store';
 import type { ClientMsg, Role, ServerMsg } from '../../../shared/protocol';
 import { esc, initials } from './util';
 import { showRollCard, openRollHistory } from './rolls';
+import { qrSvg, roomUrl } from './qr';
 import type { Action, RoleView, RoleViewFactory, RoomContext, RoomState, Slide } from './view';
 
 /**
@@ -98,7 +99,7 @@ export class Room {
       this.slides.push({ label: ruleLabels()[i], el: tmp.firstElementChild as HTMLElement });
     });
 
-    this.root.innerHTML = `<div class="topbar"><button type="button" class="codechip" aria-label="${L.share}"><small>${L.code}</small>${this.code}</button><div class="avatars"></div></div>
+    this.root.innerHTML = `<div class="topbar"><button type="button" class="codechip" aria-label="${L.roomQr}" aria-haspopup="dialog"><small>${L.code}</small>${this.code}</button><div class="avatars"></div></div>
 <p class="conn" role="status">${L.offline}</p>
 <div class="track" role="region" aria-label="${esc(L.sheet)}"></div>
 <div class="rollcards" aria-live="polite"></div>
@@ -114,7 +115,8 @@ export class Room {
       clearTimeout((track as HTMLElement & { _t?: number })._t);
       (track as HTMLElement & { _t?: number })._t = window.setTimeout(() => { this.cur = Math.round(track.scrollLeft / track.clientWidth); this.markNav(); }, 60);
     }, { passive: true });
-    this.root.querySelector('.codechip')!.addEventListener('click', () => this.share(`${location.origin}/r/${this.code}`, `${L.code} ${this.code}`, `${L.copied}: ${this.code}`));
+    const chip = this.root.querySelector('.codechip') as HTMLElement;
+    chip.addEventListener('click', (e) => { e.stopPropagation(); this.openCodePanel(chip); });
     const more = this.root.querySelector('.more') as HTMLButtonElement, menu = this.root.querySelector('.menu')!;
     more.addEventListener('click', () => { const o = !menu.classList.contains('open'); this.drawMenu(); menu.classList.toggle('open', o); more.setAttribute('aria-expanded', String(o)); });
 
@@ -185,18 +187,43 @@ export class Room {
     box.querySelectorAll<HTMLButtonElement>('.av').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); this.openPop(b); }));
   }
 
+  /** The shared popover, below `anchor`; `fill` builds its content. A tap outside closes it. */
+  private popClose?: (e: Event) => void;
+  private showPop(anchor: HTMLElement, cls: string, fill: (pop: HTMLElement, close: () => void) => void) {
+    const pop = this.root.querySelector('.pop') as HTMLElement;
+    if (this.popClose) removeEventListener('click', this.popClose, true);
+    const close = () => { pop.hidden = true; if (this.popClose) removeEventListener('click', this.popClose, true); this.popClose = undefined; };
+    pop.className = 'pop ' + cls;
+    pop.removeAttribute('role'); pop.removeAttribute('aria-label');
+    pop.innerHTML = '';
+    fill(pop, close);
+    pop.hidden = false;
+    const r = anchor.getBoundingClientRect(), w = pop.offsetWidth;
+    pop.style.top = r.bottom + 6 + 'px';
+    pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left - 10)) + 'px';
+    this.popClose = (e: Event) => { if (!pop.contains(e.target as Node)) close(); };
+    setTimeout(() => this.popClose && addEventListener('click', this.popClose, true));
+  }
+
+  /** Member card: name, role, presence and the role's actions on that member. */
   private openPop(anchor: HTMLElement) {
     const L = t(), m = this.state.members.find((x) => x.id === anchor.dataset.id);
-    const pop = this.root.querySelector('.pop') as HTMLElement;
     if (!m) return;
-    pop.innerHTML = `<p><b>${esc(m.name)}</b>${m.id === this.state.me?.id ? ` (${L.you})` : ''}<br><small>${m.role === 'gm' ? L.gm : L.player} · ${m.online ? L.online : L.offlineNow}</small></p>`;
-    pop.append(...(this.view.memberActions?.(m) ?? []).map((a) => this.actionButton(a, () => (pop.hidden = true))));
-    const r = anchor.getBoundingClientRect();
-    pop.style.top = r.bottom + 6 + 'px';
-    pop.style.left = Math.max(8, Math.min(innerWidth - 220, r.left - 10)) + 'px';
-    pop.hidden = false;
-    const close = (e: Event) => { if (!pop.contains(e.target as Node)) { pop.hidden = true; removeEventListener('click', close, true); } };
-    setTimeout(() => addEventListener('click', close, true));
+    this.showPop(anchor, '', (pop, close) => {
+      pop.innerHTML = `<p><b>${esc(m.name)}</b>${m.id === this.state.me?.id ? ` (${L.you})` : ''}<br><small>${m.role === 'gm' ? L.gm : L.player} · ${m.online ? L.online : L.offlineNow}</small></p>`;
+      pop.append(...(this.view.memberActions?.(m) ?? []).map((a) => this.actionButton(a, close)));
+    });
+  }
+
+  /** Room code panel: a QR code linking to the room, the code, and Share. */
+  private openCodePanel(anchor: HTMLElement) {
+    const L = t(), url = roomUrl(this.code);
+    this.showPop(anchor, 'codepop', (pop, close) => {
+      pop.setAttribute('role', 'dialog');
+      pop.setAttribute('aria-label', L.roomQr);
+      pop.innerHTML = `${qrSvg(url, `${L.roomQr}: ${url}`)}<p class="pcode">${esc(this.code)}</p><small>${L.scanToJoin}</small>`;
+      pop.append(this.actionButton({ label: L.share, run: () => this.share(url, `${L.code} ${this.code}`, `${L.copied}: ${this.code}`) }, close));
+    });
   }
 
   // ---------- menu ----------
@@ -207,7 +234,7 @@ export class Room {
     menu.innerHTML = `<p>${this.view.menuNote?.() ?? ''}</p>${langSwitch()}`;
     menu.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang as Lang)));
     const items: Action[] = [
-      { label: `${L.share} · ${this.code}`, run: () => this.share(`${location.origin}/r/${this.code}`, `${L.code} ${this.code}`, `${L.copied}: ${this.code}`) },
+      { label: `${L.share} · ${this.code}`, run: () => this.share(roomUrl(this.code), `${L.code} ${this.code}`, `${L.copied}: ${this.code}`) },
       { label: L.rolls, run: () => openRollHistory(this.root.querySelector('.modal') as HTMLElement, this.state.rolls) },
       ...(this.view.menuItems?.() ?? []),
       { label: L.leave, run: () => { this.conn.send({ t: 'leave', deleteSheet: false }); this.exit(); } },

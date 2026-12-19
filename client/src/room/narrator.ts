@@ -1,6 +1,7 @@
 import { createSheet, type SheetView } from '../sheet';
 import { t } from '../i18n';
 import { initials } from './util';
+import { qrSvg, roomUrl } from './qr';
 import { narratorKeys } from '../store';
 import type { Member, ServerMsg } from '../../../shared/protocol';
 import type { RoleView, RoomContext, Slide, Action } from './view';
@@ -39,7 +40,7 @@ export class NarratorView implements RoleView {
     if (!players.length) {
       const w = document.createElement('article');
       w.className = 'p waiting';
-      w.innerHTML = `<div><h2 class="w-title">${L.waiting}</h2><p>${L.waitingHint}</p><p class="bigcode">${code}</p></div>`;
+      w.innerHTML = `<div><h2 class="w-title">${L.waiting}</h2><p>${L.waitingHint}</p><p class="bigcode">${code}</p><div class="w-qr">${qrSvg(roomUrl(code), `${L.roomQr}: ${roomUrl(code)}`)}<p>${L.scanToJoin}</p></div></div>`;
       return [{ label: L.sheet, el: w }];
     }
     return players.map((p) => {

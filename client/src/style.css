@@ -112,3 +112,11 @@ html:has(body.home){background:#fff}
 .bx .ah b{line-height:1.35!important;overflow:visible!important;padding-top:.1rem}
 .p.waiting .w-title{border:0;display:block;padding:0;white-space:normal}
 .sprite{position:absolute}
+
+/* room QR: popover under the code chip, and under the big code on the narrator's waiting screen */
+.qr{display:block;width:100%;height:auto;image-rendering:pixelated}
+.pop.codepop{width:220px;min-width:0;align-items:stretch;text-align:center}
+.pop.codepop .qr{width:196px;margin:0 auto}
+.pop.codepop .pcode{font:600 18px/1 var(--mono);letter-spacing:.18em;margin:2px 0 0}
+.p.waiting .w-qr{width:min(17rem,85%);margin:1.1rem auto 0}
+.p.waiting .w-qr p{margin:.4rem 0 0;font-size:.85rem}
