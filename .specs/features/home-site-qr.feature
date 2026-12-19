@@ -1,19 +1,20 @@
-Feature: QR code of the app on the home page
+Feature: Install and app QR buttons on the home page
   As someone with Pocket Shot open
-  I want to show a QR code of the app
-  So that people at the table can open it on their phones without typing the address
+  I want quick buttons to install the app and to show its QR code
+  So that I can keep it on my phone and people at the table can open it without typing the address
 
-  Scenario: The QR code is hidden at first
+  Both are round buttons under the room code field.
+
+  Scenario: The QR button is always there
     When I open the home page
-    Then I see a "Show app QR" button
+    Then I see a round "Show app QR" button under the room code field
     And no QR code is shown
 
   Scenario: Showing the QR code
     Given I am on the home page
-    When I choose "Show app QR"
-    Then I see a QR code of the app's address
+    When I press "Show app QR"
+    Then a QR code of the app's address covers the whole screen
     And I see the address written below it
-    And the button now reads "Hide QR"
 
   Scenario: Scanning it opens the home page
     Given the app QR code is shown
@@ -21,12 +22,35 @@ Feature: QR code of the app on the home page
     Then the home page opens on their device
     And it does not join any room
 
-  Scenario: Hiding the QR code
+  Scenario Outline: Closing the QR code
     Given the app QR code is shown
-    When I choose "Hide QR"
-    Then the QR code is hidden
+    When I <action>
+    Then the QR code is gone and I am back on the home page
 
-  Scenario: Changing language keeps the QR code open
-    Given the app QR code is shown
-    When I switch the language
-    Then the QR code is still shown
+    Examples:
+      | action                |
+      | press "Close"         |
+      | tap anywhere on it    |
+      | press the Escape key  |
+
+  Scenario: The install button appears only when the app can be installed
+    Given the app is not installed and this browser can install it
+    When I open the home page
+    Then I see a round "Install app" button next to the QR button
+
+  Scenario: The install button is hidden once installed
+    Given the app is already installed
+    When I open the home page
+    Then I do not see the "Install app" button
+
+  Scenario: Installing the app
+    Given I see the "Install app" button
+    When I press it
+    Then the browser asks me to install Pocket Shot
+    When I accept
+    Then the "Install app" button disappears
+
+  Scenario: Installing on iPhone or iPad
+    Given I use Safari on an iPhone or iPad
+    When I press "Install app"
+    Then the whole screen explains how to add Pocket Shot with Share and "Add to Home Screen"

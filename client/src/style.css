@@ -121,15 +121,13 @@ html:has(body.home){background:#fff}
 .p.waiting .w-qr{width:min(17rem,85%);margin:1.1rem auto 0}
 .p.waiting .w-qr p{margin:.4rem 0 0;font-size:.85rem}
 
-/* install app (home screen) */
-.install{margin-top:18px}
-.secondary{display:block;width:100%;height:46px;border:1.5px solid #000;background:#fff;color:#000;font:600 14px/1 var(--mono);text-transform:uppercase;letter-spacing:.05em;cursor:pointer}
-.install .hint{margin:8px 0 0;font-size:14px;color:#333}
-.install .hint[hidden]{display:none}
-
-/* home: QR code of the site, shown on demand */
-.siteqr{margin-top:18px}
-.siteqr [hidden]{display:none}
-#siteqr-box{text-align:center;margin-top:12px}
-#siteqr-box .qr{width:min(15rem,75%);margin:0 auto}
-#siteqr-box p{margin:.5rem 0 0;font-size:14px;color:#333}
+/* home: round buttons under the room code (install, app QR) and the full-screen overlay they open */
+.fabs{display:flex;justify-content:center;gap:10px;margin-top:6px}
+.fab{width:44px;height:44px;border-radius:50%;border:1.5px solid #000;background:#fff;color:#000;display:grid;place-items:center;padding:0;cursor:pointer;font:600 18px/1 var(--mono)}
+.fab svg{width:22px;height:22px;fill:currentColor}
+.fab:active{background:#000;color:#fff}
+.overlay{position:fixed;inset:0;z-index:20;background:#fff;display:flex;align-items:center;justify-content:center;padding:24px}
+.overlay .ov-close{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px}
+.ov-body{text-align:center;max-width:30rem}
+.ov-body .qr{width:min(80vw,70vh,26rem);margin:0 auto}
+.ov-text{margin:1rem 0 0;font:400 16px/1.4 var(--sans);color:#333}

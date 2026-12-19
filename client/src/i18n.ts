@@ -7,7 +7,7 @@ const KEY = 'pocket-shot:lang';
 const pt = {
   appTag: 'Ficha, salas e rolagens para o One Page RPG',
   install: 'Instalar app', installIos: 'No iPhone ou iPad: toque em Compartilhar e depois em “Adicionar à Tela de Início”.',
-  siteQrShow: 'Mostrar QR do app', siteQrHide: 'Esconder QR', siteQr: 'QR code do Pocket Shot', scanToOpen: 'Aponte a câmera para abrir o Pocket Shot',
+  siteQrShow: 'Mostrar QR do app', siteQr: 'QR code do Pocket Shot', scanToOpen: 'Aponte a câmera para abrir o Pocket Shot',
   yourName: 'Seu nome', yourNamePh: 'Como os outros vão te ver',
   iAm: 'Eu sou', player: 'Jogador', gm: 'Narrador',
   playerHint: 'Vê e edita só a própria ficha.', gmHint: 'Vê as fichas de todos os jogadores.',
@@ -40,7 +40,7 @@ type Dict = typeof pt;
 const en: Dict = {
   appTag: 'Sheets, rooms and rolls for One Page RPG',
   install: 'Install app', installIos: 'On iPhone or iPad: tap Share, then “Add to Home Screen”.',
-  siteQrShow: 'Show app QR', siteQrHide: 'Hide QR', siteQr: 'Pocket Shot QR code', scanToOpen: 'Point a camera here to open Pocket Shot',
+  siteQrShow: 'Show app QR', siteQr: 'Pocket Shot QR code', scanToOpen: 'Point a camera here to open Pocket Shot',
   yourName: 'Your name', yourNamePh: 'How others will see you',
   iAm: 'I am the', player: 'Player', gm: 'Narrator',
   playerHint: 'Sees and edits only their own sheet.', gmHint: 'Sees every player’s sheet.',
