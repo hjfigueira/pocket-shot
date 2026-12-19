@@ -1,5 +1,6 @@
 import { t, getLang, setLang, onLang, type Lang } from './i18n';
 import { profile, rooms, narratorKeys } from './store';
+import { installMode, onInstallChange, promptInstall } from './pwa';
 import { isRoomCode, normalizeCode, type Role } from '../../shared/protocol';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -28,6 +29,7 @@ ${(['player', 'gm'] as Role[]).map((r) => `<label class="role"><input type="radi
 <div class="sep"><span>${L.or}</span></div>
 <div class="joinrow"><label class="fieldset grow"><span>${L.roomCode}</span><input id="code" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text" placeholder="ABCD2345" value="${esc(code)}"></label><button type="button" class="primary" id="join">${L.join}</button></div>
 <p class="err" id="err" role="alert"></p>
+${installMode() ? `<div class="install"><button type="button" class="secondary" id="install">⤓ ${L.install}</button><p class="hint" id="install-hint" hidden>${L.installIos}</p></div>` : ''}
 ${recent.length ? `<section class="recent"><h2>${L.recent}</h2><ul>${recent.map((r) => `<li><button type="button" class="go" data-code="${r.code}" data-role="${r.role}"><b>${r.code}</b><span>${esc(r.name)} · ${r.role === 'gm' ? L.asGm : L.asPlayer}</span></button><button type="button" class="x" data-forget="${r.code}" data-role="${r.role}" aria-label="${L.forget} ${r.code}">✕</button></li>`).join('')}</ul></section>` : ''}
 </div>`;
     const $ = <T extends HTMLElement>(s: string) => root.querySelector(s) as T;
@@ -65,8 +67,13 @@ ${recent.length ? `<section class="recent"><h2>${L.recent}</h2><ul>${recent.map(
       const e = rooms.get(b.dataset.code!, b.dataset.role as Role);
       if (e) enter(e.code, e.role, p.name.trim() || e.name);
     }));
+    root.querySelector('#install')?.addEventListener('click', () => {
+      if (installMode() === 'ios') { ($('#install-hint') as HTMLElement).hidden = false; return; }
+      void promptInstall();
+    });
     root.querySelectorAll<HTMLButtonElement>('[data-forget]').forEach((b) => b.addEventListener('click', () => { rooms.forget(b.dataset.forget!, b.dataset.role as Role); draw(); }));
   };
-  off = onLang(draw);
+  const offLang = onLang(draw), offInstall = onInstallChange(draw);
+  off = () => { offLang(); offInstall(); };
   draw();
 }

@@ -6,6 +6,7 @@ const KEY = 'pocket-shot:lang';
 
 const pt = {
   appTag: 'Ficha, salas e rolagens para o One Page RPG',
+  install: 'Instalar app', installIos: 'No iPhone ou iPad: toque em Compartilhar e depois em “Adicionar à Tela de Início”.',
   yourName: 'Seu nome', yourNamePh: 'Como os outros vão te ver',
   iAm: 'Eu sou', player: 'Jogador', gm: 'Narrador',
   playerHint: 'Vê e edita só a própria ficha.', gmHint: 'Vê as fichas de todos os jogadores.',
@@ -37,6 +38,7 @@ const pt = {
 type Dict = typeof pt;
 const en: Dict = {
   appTag: 'Sheets, rooms and rolls for One Page RPG',
+  install: 'Install app', installIos: 'On iPhone or iPad: tap Share, then “Add to Home Screen”.',
   yourName: 'Your name', yourNamePh: 'How others will see you',
   iAm: 'I am the', player: 'Player', gm: 'Narrator',
   playerHint: 'Sees and edits only their own sheet.', gmHint: 'Sees every player’s sheet.',

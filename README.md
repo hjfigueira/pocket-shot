@@ -17,6 +17,14 @@ Companion app for **One Page RPG**: an interactive character sheet, the rules, r
 - **Languages:** Portuguese and English (selector on the home screen and in the room menu).
 - **Inactivity:** a room counts as active when someone enters it. Rooms nobody entered for more than **365 days** are deleted along with participants, sheets and rolls.
 
+## Installing as an app (PWA)
+
+Pocket Shot is a progressive web app. On Android and in Chrome/Edge on desktop, an **Install app** button appears on the home screen and in the room menu (⋯) when the browser allows installing; on iPhone/iPad it explains *Share → Add to Home Screen*. Installed, it opens in its own window with the die icon.
+
+- `client/public/manifest.webmanifest` describes the app; icons are in `client/public/icons/` (192 and 512 px, a full-bleed *maskable* 512 for Android's icon shapes, and a 180 px `apple-touch-icon`).
+- `client/public/sw.js` (registered only in the production build) caches the page and its hashed assets so the app opens without a connection; the page itself is network-first, so a new deploy shows up on the next load. Live room traffic (`/ws`, `/api`) is never cached.
+- Installing needs HTTPS (or `localhost`).
+
 ## Running locally
 
 ```bash

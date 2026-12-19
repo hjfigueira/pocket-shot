@@ -6,6 +6,7 @@ import type { ClientMsg, Role, ServerMsg } from '../../../shared/protocol';
 import { esc, initials } from './util';
 import { showRollCard, openRollHistory } from './rolls';
 import { qrSvg, roomUrl } from './qr';
+import { installMode, onInstallChange, promptInstall } from '../pwa';
 import type { Action, RoleView, RoleViewFactory, RoomContext, RoomState, Slide } from './view';
 
 /**
@@ -20,6 +21,7 @@ export class Room {
   private cur = 0;
   private slides: Slide[] = [];
   private offLang: () => void;
+  private offInstall = onInstallChange(() => this.drawMenu());
   private toastTimer?: number;
 
   constructor(private root: HTMLElement, private code: string, private role: Role, private name: string, private exit: (notice?: string) => void, makeView: RoleViewFactory) {
@@ -35,6 +37,7 @@ export class Room {
   destroy() {
     this.conn.close();
     this.offLang();
+    this.offInstall();
     removeEventListener('resize', this.fit);
     removeEventListener('keydown', this.keys);
     this.view.destroy?.();
@@ -237,6 +240,7 @@ export class Room {
       { label: `${L.share} · ${this.code}`, run: () => this.share(roomUrl(this.code), `${L.code} ${this.code}`, `${L.copied}: ${this.code}`) },
       { label: L.rolls, run: () => openRollHistory(this.root.querySelector('.modal') as HTMLElement, this.state.rolls) },
       ...(this.view.menuItems?.() ?? []),
+      ...(installMode() ? [{ label: `⤓ ${L.install}`, run: () => (installMode() === 'ios' ? this.toast(L.installIos) : void promptInstall()) }] : []),
       { label: L.leave, run: () => { this.conn.send({ t: 'leave', deleteSheet: false }); this.exit(); } },
       ...(this.view.leaveItems?.() ?? []),
     ];

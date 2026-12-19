@@ -3,11 +3,13 @@ import './content/app-sheet.css';
 import './style.css';
 import dice from './content/dice.svg.html?raw';
 import { renderHome } from './home';
+import { setupPwa } from './pwa';
 import { narratorKeys, profile } from './store';
 import { openRoom, type Room } from './room';
 import type { Role } from '../../shared/protocol';
 
 document.body.insertAdjacentHTML('afterbegin', dice);
+setupPwa();
 const app = document.getElementById('app')!;
 let room: Room | undefined;
 

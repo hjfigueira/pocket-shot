@@ -120,3 +120,9 @@ html:has(body.home){background:#fff}
 .pop.codepop .pcode{font:600 18px/1 var(--mono);letter-spacing:.18em;margin:2px 0 0}
 .p.waiting .w-qr{width:min(17rem,85%);margin:1.1rem auto 0}
 .p.waiting .w-qr p{margin:.4rem 0 0;font-size:.85rem}
+
+/* install app (home screen) */
+.install{margin-top:18px}
+.secondary{display:block;width:100%;height:46px;border:1.5px solid #000;background:#fff;color:#000;font:600 14px/1 var(--mono);text-transform:uppercase;letter-spacing:.05em;cursor:pointer}
+.install .hint{margin:8px 0 0;font-size:14px;color:#333}
+.install .hint[hidden]{display:none}
