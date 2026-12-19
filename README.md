@@ -5,10 +5,12 @@ Companion app for **One Page RPG**: an interactive character sheet, the rules, r
 ## How it works
 
 - **No login.** Each person picks a name and a role (**Player** or **Narrator**) *before* creating or joining a room. Anyone can create a room, and anyone with the code can join as a player.
-- **Narrator key:** creating a room also returns a narrator key, kept only on the creator's device. Joining as a *new* narrator needs it; narrators who already joined come back with their token. A narrator can make a **narrator link** (`/r/CODE#gm=KEY`, menu → *Narrator link*) for a co-narrator; each new link replaces the previous one. The key travels in the URL fragment, so it never reaches the server in a request line or logs. Narrators can remove players, never other narrators. Rooms created before narrator keys have none: only their existing narrators get in.
+- **Narrator key:** creating a room also returns a narrator key, kept only on the creator's device. Joining as a *new* narrator needs it; narrators who already joined come back with their token. A narrator can make a **narrator link** (`/r/CODE#gm=KEY`, menu → *Narrator link*) for a co-narrator; each new link replaces the previous one. The key travels in the URL fragment, so it never reaches the server in a request line or logs. Narrators can delete player characters and remove other narrators (never themselves). The narrator who created the room cannot be removed by other narrators. Removing a narrator replaces the narrator key, so every narrator link made before it stops working; press *Narrator link* for a new one. Rooms created before narrator keys have none: only their existing narrators get in.
 - **Room code:** 8 characters without look-alikes (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`); rooms created before this keep their 6. Link: `https://<domain>/r/CODE`.
 - **Recent rooms** (and their tokens and narrator keys) live only in the browser's `localStorage`; the server never receives the list.
 - **Identity:** on joining, the server issues a token tied to the room and role, stored on the device (`localStorage`). Coming back with the same token resumes the same participant and sheet. The server keeps only the token's SHA-256 hash.
+- **Recovery key:** that token is also the member's recovery key. After a first join (new player, room creator, narrator via narrator link) the device shows it once as a printable QR code of `/r/CODE#k=KEY`; later it is in the menu (*Recovery key*). Scanning it on another device joins the room as that member with the name stored on the server; if the device already holds another member of that role, it asks before switching. A recovery link works once (except the room creator's, so a copy cannot take the room: the creator cuts a copy off with *New key*): opening it moves the character to the new device, which gets a new key to print, and the old printout and every other device of that character stop working (*This key is no longer valid.*). Opening a key this device already holds changes nothing. A key a narrator gives works once in the same way. An open tab follows the character the device plays: if another tab switched to someone else, the tab becomes that character when it reconnects, and its unsent edits stay on the device for their own character. The key is only in the URL fragment, so it never reaches the server in a request line or logs. *New key* in the menu replaces the key: every other device using the old one leaves the room. A key that no longer works (replaced, revoked, deleted character, or a made-up one) never creates a new member: the device shows *This key is no longer valid.* with a *Join as a new character* button.
+- **Narrator tools for player characters:** *Revoke access* (locks every device out, keeps the character and sheet), *New key* (replaces the key and shows the new one once, only to that narrator, to hand over) and *Delete character* (removes character and sheet). Narrators see each player character's key date, last time online and number of open connections (two tabs count twice); players never get these details. Narrators cannot revoke or renew other narrators' keys.
 - **Player:** sees and edits only their own sheet, which is saved in SQLite (source of truth) with a local copy on the device. Offline edits are sent on reconnect and win over the server copy.
 - **Narrator:** sees every player's sheet in real time (read-only for now) and can remove a player from the room.
 - **Rolls:** the player taps the die on two attributes; the **server** rolls (2 dice per attribute using the *current* score plus the Lucky die) and sends the result to the whole room. The last 50 rolls are kept per room.
@@ -65,8 +67,8 @@ The Docker `HEALTHCHECK` uses it, so a container without the client build or wit
 
 ### Security limits
 
-- Room creation: 10 per minute per IP. Join attempts: 30 per minute per IP; failed ones (unknown room, wrong narrator key): 20 per 10 minutes per IP.
-- WebSocket: 16 KB per message, 40 messages per second (then an error; far beyond that, disconnect), slow readers are dropped past 1 MB queued, and upgrades from other origins are refused.
+- Room creation: 10 per minute per IP. Joins without a key: 30 per minute per IP; failed joins (unknown room, wrong narrator key, invalid recovery key): 20 per 10 minutes per IP. A working key (a saved one, a recovery link, `identify`) counts against neither, so a shared network blocked by someone's joins or guesses can still come back and recover; joining without a key from a blocked IP waits.
+- WebSocket: `MAX_CONNECTIONS_PER_IP` open connections per IP; at that cap the IP's oldest connection that has not joined a room is closed to make room, and only if all of them have joined is a new one refused (HTTP 429). 16 KB per message, 40 messages per second (then an error; far beyond that, disconnect), slow readers are dropped past 1 MB queued, and upgrades from other origins are refused.
 - Every response carries a strict Content-Security-Policy (no inline script or style), `frame-ancestors 'none'`, `nosniff` and `no-referrer`.
 
 ## Cleaning up inactive resources
@@ -106,11 +108,12 @@ Run a **single replica**: SQLite and the presence state live in the container.
 ```
 client/            Vite + TypeScript, no framework
   src/home.ts      role choice, create/join room, recent rooms
-  src/room.ts      room: sheets, rules, presence, rolls, menu
+  src/room/        room: shell (presence, rolls, menu), player and narrator views, recovery key screen
+  src/recover.ts   opening a recovery link (/r/CODE#k=KEY)
   src/sheet.ts     interactive sheet (also read-only for the narrator)
   src/content/     rules (PT/EN) and flyer CSS, generated from the flyer
 server/src/
-  hub.ts           WebSocket: join, sheet, roll, kick, leave, presence
+  hub.ts           WebSocket: join, identify, sheet, roll, keys, kick, leave, presence
   store.ts         all SQLite access
   db.ts            schema
   cleanup.ts       inactive-room cleanup (also a CLI)
@@ -122,14 +125,17 @@ test/              unit tests and WebSocket integration tests
 
 | Client → server | Effect |
 |---|---|
-| `join {code, role, name, token?, sheet?}` | joins the room; `sheet` is the local copy, used only the first time |
+| `join {code, role, name, token?, sheet?, gmKey?, recover?}` | joins the room; `sheet` is the local copy, used only the first time. A `token` that matches no valid member of that role gets `error key_invalid`. `recover: true` (first join after opening a recovery link) replaces the key (not for the room's creator), answers `joined` with the new one and sends `error key_invalid` to the member's other connections |
+| `identify {code, token}` | asks who a recovery key belongs to, without joining; answer `identity {code, role, memberId, name}` |
+| `renewKey` | replaces the sender's own key; answer `newKey`, other devices of that member get `error key_invalid` |
+| `issueKey {memberId}` · `revokeKey {memberId}` | narrator gives a player character a new key (answer `newKey`, to that connection only) or revokes it |
 | `sheet {sheet}` | saves the player's sheet and forwards it to narrators |
 | `roll {attrs:[a,b]}` | the server rolls and sends `roll` to everyone |
-| `kick {memberId}` | narrator removes a player |
-| `leave {deleteSheet}` | leaves (optionally deleting the sheet) |
+| `kick {memberId}` | narrator deletes a player character or removes another narrator (`error forbidden` for the room's creator; replaces the narrator key) |
+| `leave {deleteSheet}` | leaves (players may also delete their character and sheet; ignored for narrators, who are removed only by another narrator) |
 | `rename {name}` · `ping` | |
 
-Server → client: `joined`, `presence`, `sheet`, `sheetRemoved`, `roll`, `kicked`, `left`, `error {code}`, `pong`.
+Server → client: `joined` (with `keyCreatedAt`; members carry `creator: true` for the room's creator), `presence`, `sheet`, `sheetRemoved`, `roll`, `kicked`, `left`, `error {code}`, `identity`, `newKey {memberId, token, keyCreatedAt}`, `access` (narrators only: key date, last online, connections, revoked per player character), `pong`.
 
 ### Updating the rules
 

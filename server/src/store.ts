@@ -44,9 +44,10 @@ export class Store {
     this.db.prepare('UPDATE rooms SET last_entered_at = ? WHERE code = ?').run(this.now(), code);
   }
 
+  /** The member whose current key this is; revoked keys never match. */
   findMemberByToken(code: string, token: string): MemberRow | undefined {
     return this.db
-      .prepare('SELECT id, room_code, name, role FROM members WHERE room_code = ? AND token_hash = ?')
+      .prepare('SELECT id, room_code, name, role FROM members WHERE room_code = ? AND token_hash = ? AND revoked_at IS NULL')
       .get(code, hashToken(token)) as MemberRow | undefined;
   }
 
@@ -69,13 +70,53 @@ export class Store {
     return key;
   }
 
+  /** Id of the narrator who created the room, or null if no narrator joined yet. */
+  creatorOf(code: string): string | null {
+    const row = this.db.prepare('SELECT creator_member_id AS id FROM rooms WHERE code = ?').get(code) as { id: string | null } | undefined;
+    return row?.id ?? null;
+  }
+
+  /** Makes the member the room's creator, unless the room already has one (only the first narrator ever matches). */
+  claimCreator(code: string, memberId: string) {
+    this.db.prepare('UPDATE rooms SET creator_member_id = ? WHERE code = ? AND creator_member_id IS NULL').run(memberId, code);
+  }
+
   addMember(code: string, name: string, role: Role): { member: MemberRow; token: string } {
     const token = randomBytes(24).toString('base64url');
     const member: MemberRow = { id: randomUUID(), room_code: code, name, role };
     this.db
-      .prepare('INSERT INTO members (id, room_code, token_hash, name, role, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(member.id, code, hashToken(token), name, role, this.now(), this.now());
+      .prepare('INSERT INTO members (id, room_code, token_hash, name, role, created_at, last_seen_at, key_created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(member.id, code, hashToken(token), name, role, this.now(), this.now(), this.now());
     return { member, token };
+  }
+
+  /** Gives the member a new key (also after a revoke); the previous key stops working. */
+  replaceKey(id: string): string {
+    const token = randomBytes(24).toString('base64url');
+    this.db.prepare('UPDATE members SET token_hash = ?, key_created_at = ?, revoked_at = NULL WHERE id = ?').run(hashToken(token), this.now(), id);
+    return token;
+  }
+
+  /**
+   * Locks everyone out of the member; the member and sheet stay. The hash is overwritten with the hash of a key
+   * nobody holds, so the old key fails even for code that forgets to check revoked_at.
+   */
+  revokeKey(id: string) {
+    this.db.prepare('UPDATE members SET token_hash = ?, revoked_at = ? WHERE id = ?').run(hashToken(randomBytes(24).toString('base64url')), this.now(), id);
+  }
+
+  /** When the member's current key was made (rows written by an older build fall back to the join date). */
+  keyCreatedAt(id: string): number {
+    const row = this.db.prepare('SELECT COALESCE(key_created_at, created_at) AS at FROM members WHERE id = ?').get(id) as { at: number } | undefined;
+    return row?.at ?? 0;
+  }
+
+  /** Key and last-seen details of the room's player characters, for narrators. */
+  accessInfo(code: string): { id: string; keyCreatedAt: number; lastSeenAt: number; revoked: boolean }[] {
+    const rows = this.db
+      .prepare("SELECT id, COALESCE(key_created_at, created_at) AS keyCreatedAt, last_seen_at AS lastSeenAt, revoked_at AS revokedAt FROM members WHERE room_code = ? AND role = 'player'")
+      .all(code) as { id: string; keyCreatedAt: number; lastSeenAt: number; revokedAt: number | null }[];
+    return rows.map((r) => ({ id: r.id, keyCreatedAt: r.keyCreatedAt, lastSeenAt: r.lastSeenAt, revoked: r.revokedAt !== null }));
   }
 
   renameMember(id: string, name: string) {

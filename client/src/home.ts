@@ -31,19 +31,32 @@ function openOverlay(opener: HTMLElement, label: string, body: string) {
   (ov.querySelector('.ov-close') as HTMLElement).focus();
 }
 
+/**
+ * A message at the top of the home screen. With `joinNew`, it offers "Join as a new character" for that room
+ * (after a key stopped working: a new character is only made when the user asks for it).
+ */
+export type HomeNotice = string | { text: string; joinNew?: { code: string } };
+
+/**
+ * The name of the character this device holds a key for in the room. A key join renames the character, and the
+ * device may hold one it did not name itself (a recovery), so the home name field must not rename it (S9).
+ */
+const savedName = (code: string, role: Role) => { const e = rooms.get(code, role); return e?.token ? e.name : undefined; };
 
 /** Role choice comes first, then create or join. */
-export function renderHome(root: HTMLElement, enter: (code: string, role: Role, name: string) => void, notice?: string, prefill?: string) {
+export function renderHome(root: HTMLElement, enter: (code: string, role: Role, name: string) => void, notice?: HomeNotice, prefill?: string) {
   document.body.className = 'home';
   off?.();
   const p = profile.load();
-  let code = prefill ?? '';
+  const noticeText = typeof notice === 'string' ? notice : notice?.text;
+  const joinNew = typeof notice === 'object' ? notice.joinNew : undefined;
+  let code = prefill ?? joinNew?.code ?? '';
   const draw = () => {
     const L = t();
     const recent = rooms.list().slice(0, 6);
     root.innerHTML = `<div class="home-wrap">
 <header class="brand"><div><h1>Pocket Shot</h1><p>${L.appTag}</p></div>${langSwitch()}</header>
-${notice ? `<p class="notice" role="alert">${esc(notice)}</p>` : ''}
+${noticeText ? `<div class="notice" role="alert"><p>${esc(noticeText)}</p>${joinNew ? `<button type="button" class="primary" id="joinnew">${L.joinNew}</button>` : ''}</div>` : ''}
 <label class="fieldset"><span>${L.yourName}</span><input id="nm" maxlength="40" autocomplete="nickname" placeholder="${L.yourNamePh}" value="${esc(p.name)}"></label>
 <fieldset class="roles"><legend>${L.iAm}</legend>
 ${(['player', 'gm'] as Role[]).map((r) => `<label class="role"><input type="radio" name="role" value="${r}"${p.role === r ? ' checked' : ''}><span><b>${r === 'gm' ? L.gm : L.player}</b><small>${r === 'gm' ? L.gmHint : L.playerHint}</small></span></label>`).join('')}
@@ -87,11 +100,15 @@ ${recent.length ? `<section class="recent"><h2>${L.recent}</h2><ul>${recent.map(
     $('#join').addEventListener('click', () => {
       const v = read(); if (!v) return;
       if (!isRoomCode(code)) { err(L.needCode); codeIn.focus(); return; }
-      enter(code, v.role, v.name);
+      enter(code, v.role, savedName(code, v.role) ?? v.name);
+    });
+    root.querySelector('#joinnew')?.addEventListener('click', () => {
+      code = codeIn.value = joinNew!.code;
+      $('#join').click();
     });
     root.querySelectorAll<HTMLButtonElement>('.recent .go').forEach((b) => b.addEventListener('click', () => {
       const e = rooms.get(b.dataset.code!, b.dataset.role as Role);
-      if (e) enter(e.code, e.role, p.name.trim() || e.name);
+      if (e) enter(e.code, e.role, savedName(e.code, e.role) ?? (p.name.trim() || e.name));
     }));
     root.querySelector('#install')?.addEventListener('click', (e) => {
       // iOS has no install prompt: explain the Share > Add to Home Screen steps instead

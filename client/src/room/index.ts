@@ -1,4 +1,6 @@
 import type { Role } from '../../../shared/protocol';
+import type { HomeNotice } from '../home';
+import type { EnterOpts } from '../main';
 import { Room } from './room';
 import { PlayerView } from './player';
 import { NarratorView } from './narrator';
@@ -12,6 +14,6 @@ const VIEWS: Record<Role, RoleViewFactory> = {
 
 export type { Room };
 
-export function openRoom(root: HTMLElement, code: string, role: Role, name: string, exit: (notice?: string) => void) {
-  return new Room(root, code, role, name, exit, VIEWS[role]);
+export function openRoom(root: HTMLElement, code: string, role: Role, name: string, exit: (notice?: HomeNotice) => void, opts?: EnterOpts) {
+  return new Room(root, code, role, name, exit, VIEWS[role], opts);
 }

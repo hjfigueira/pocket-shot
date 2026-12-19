@@ -1,11 +1,14 @@
 import { Connection } from '../net';
 import { t, setLang, onLang, rulePanels, ruleLabels, type Lang } from '../i18n';
-import { langSwitch } from '../home';
-import { rooms } from '../store';
-import type { ClientMsg, Role, ServerMsg } from '../../../shared/protocol';
+import { langSwitch, type HomeNotice } from '../home';
+import { rooms, profile } from '../store';
+import { confirmDialog } from '../dialog';
+import type { ClientMsg, Member, Role, ServerMsg } from '../../../shared/protocol';
+import type { EnterOpts } from '../main';
 import { esc, initials } from './util';
 import { showRollCard, openRollHistory } from './rolls';
 import { qrSvg, roomUrl } from './qr';
+import { openKeyScreen } from './keyscreen';
 import { installMode, onInstallChange, promptInstall } from '../pwa';
 import type { Action, RoleView, RoleViewFactory, RoomContext, RoomState, Slide } from './view';
 
@@ -23,8 +26,19 @@ export class Room {
   private offLang: () => void;
   private offInstall = onInstallChange(() => this.drawMenu());
   private toastTimer?: number;
+  /** The key the last 'join' carried; none means a first join on this device. */
+  private sentToken?: string;
+  /**
+   * True between 'joined' and the next (re)connect. Until then the views' messages are not sent: after a reconnect
+   * the server may answer as another character (see join()), and an edit queued for the old one must not reach it.
+   */
+  private confirmed = false;
+  /** Opened from a recovery link: the first join asks for a new key (ADR 0005); cleared once joined. */
+  private recoverPending: boolean;
+  private closeKeyScreen?: () => void;
 
-  constructor(private root: HTMLElement, private code: string, private role: Role, private name: string, private exit: (notice?: string) => void, makeView: RoleViewFactory) {
+  constructor(private root: HTMLElement, private code: string, private role: Role, private name: string, private exit: (notice?: HomeNotice) => void, makeView: RoleViewFactory, opts: EnterOpts = {}) {
+    this.recoverPending = !!opts.recover;
     document.body.className = 'in-room';
     this.view = makeView(this.context());
     this.offLang = onLang(() => this.render());
@@ -40,6 +54,7 @@ export class Room {
     this.offInstall();
     removeEventListener('resize', this.fit);
     removeEventListener('keydown', this.keys);
+    this.closeKeyScreen?.();
     this.view.destroy?.();
   }
 
@@ -47,36 +62,77 @@ export class Room {
     return {
       code: this.code,
       state: this.state,
-      send: (m: ClientMsg) => this.conn?.send(m) ?? false,
+      send: (m: ClientMsg) => this.confirmed && (this.conn?.send(m) ?? false),
       toast: (msg) => this.toast(msg),
       rerender: () => this.render(),
+      redrawMembers: () => { this.drawAvatars(); this.drawNav(); this.refreshPop(); },
       share: (url, text, copied) => void this.share(url, text, copied),
+      forgetSaved: () => rooms.forgetKey(this.code, this.role, this.sentToken),
       showMember: (id) => { const i = this.slides.findIndex((s) => s.memberId === id); if (i >= 0) this.go(i); },
       exit: (notice) => this.exit(notice),
     };
   }
 
   // ---------- networking ----------
+  /**
+   * Joins with the key this device holds for the room. On a reconnect the tab follows the saved character, with the
+   * name stored for it: another tab may have switched this device to someone else, and this tab's old name must not
+   * rename them. If the saved key is gone, a tab that already joined keeps its own key, so a key that stopped
+   * working is reported instead of silently making a new character.
+   */
   private join() {
+    this.confirmed = false;
     const saved = rooms.get(this.code, this.role);
-    this.conn.send({ t: 'join', code: this.code, role: this.role, name: this.name, token: saved?.token, ...this.view.joinFields?.() });
+    if (this.state.me) {
+      if (saved?.token) this.name = saved.name;
+      this.sentToken = saved?.token ?? this.sentToken;
+    } else {
+      this.sentToken = saved?.token;
+    }
+    this.conn.send({
+      t: 'join', code: this.code, role: this.role, name: this.name, token: this.sentToken,
+      ...(this.recoverPending ? { recover: true as const } : {}),
+      ...this.view.joinFields?.(),
+    });
   }
 
   private onMsg(m: ServerMsg) {
     const L = t(), s = this.state;
     switch (m.t) {
-      case 'joined':
+      case 'joined': {
+        // a join without a saved key made a new member, and a recovery made a new key: show it (reconnects and returns send the key).
+        // A recovery with the creator's key keeps the key (ADR 0005 addendum), so nothing new to show then.
+        const recovered = this.recoverPending && m.token !== this.sentToken, showKey = !this.sentToken || recovered;
+        this.recoverPending = false;
+        this.confirmed = true;
         s.me = m.you; s.members = m.members; s.sheets = m.sheets; s.rolls = m.rolls;
-        rooms.save({ code: m.code, role: this.role, name: this.name, token: m.token, lastAt: Date.now() });
+        this.name = m.you.name;
+        rooms.saveIfMine({ code: m.code, role: this.role, name: m.you.name, token: m.token, memberId: m.you.id, keyCreatedAt: m.keyCreatedAt, lastAt: Date.now() }, this.sentToken);
+        this.sentToken = m.token;
         this.view.onJoined?.(m);
         this.render();
+        if (showKey) this.showKey(m.you.name, m.token, m.keyCreatedAt, recovered);
         break;
-      case 'presence': s.members = m.members; this.drawAvatars(); this.drawNav(); break;
+      }
+      case 'presence': s.members = m.members; this.drawAvatars(); this.drawNav(); this.refreshPop(); break;
+      case 'newKey':
+        if (!s.me || m.memberId !== s.me.id) break; // a key a narrator gave a player: the narrator view shows it
+        rooms.saveIfMine({ code: this.code, role: this.role, name: s.me.name, token: m.token, memberId: s.me.id, keyCreatedAt: m.keyCreatedAt, lastAt: Date.now() }, this.sentToken);
+        this.sentToken = m.token;
+        this.showKey(s.me.name, m.token, m.keyCreatedAt);
+        break;
       case 'sheet': s.sheets[m.memberId] = m.sheet; break;
       case 'sheetRemoved': delete s.sheets[m.memberId]; break;
       case 'roll': s.rolls.push(m.roll); s.rolls = s.rolls.slice(-50); this.showRoll(m.roll); break;
-      case 'kicked': rooms.forget(this.code, this.role); this.exit(L.kicked); return;
+      case 'kicked': rooms.forgetKey(this.code, this.role, this.sentToken, { narratorKey: true }); this.exit(L.kicked); return;
       case 'error':
+        if (m.code === 'key_invalid') {
+          rooms.forgetKey(this.code, this.role, this.sentToken);
+          // "Join as a new character" on the home screen joins with the same role
+          profile.save({ ...profile.load(), role: this.role });
+          this.exit({ text: L.errors.key_invalid, joinNew: { code: this.code } });
+          return;
+        }
         if (m.code === 'room_not_found' || m.code === 'room_full' || m.code === 'narrator_key') {
           if (m.code === 'room_not_found') rooms.forget(this.code, this.role);
           this.exit(L.errors[m.code]);
@@ -197,6 +253,7 @@ export class Room {
     if (this.popClose) removeEventListener('click', this.popClose, true);
     const close = () => { pop.hidden = true; if (this.popClose) removeEventListener('click', this.popClose, true); this.popClose = undefined; };
     pop.className = 'pop ' + cls;
+    delete pop.dataset.member;
     pop.removeAttribute('role'); pop.removeAttribute('aria-label');
     pop.innerHTML = '';
     fill(pop, close);
@@ -208,14 +265,36 @@ export class Room {
     setTimeout(() => this.popClose && addEventListener('click', this.popClose, true));
   }
 
-  /** Member card: name, role, presence and the role's actions on that member. */
+  /** Member card: name, role, presence, the role's details and its actions on that member. */
   private openPop(anchor: HTMLElement) {
-    const L = t(), m = this.state.members.find((x) => x.id === anchor.dataset.id);
+    const m = this.state.members.find((x) => x.id === anchor.dataset.id);
     if (!m) return;
     this.showPop(anchor, '', (pop, close) => {
-      pop.innerHTML = `<p><b>${esc(m.name)}</b>${m.id === this.state.me?.id ? ` (${L.you})` : ''}<br><small>${m.role === 'gm' ? L.gm : L.player} · ${m.online ? L.online : L.offlineNow}</small></p>`;
+      pop.dataset.member = m.id;
+      pop.innerHTML = `<p class="mhead"></p><div class="minfo"></div>`;
+      this.fillMemberText(pop, m);
       pop.append(...(this.view.memberActions?.(m) ?? []).map((a) => this.actionButton(a, close)));
     });
+  }
+
+  private fillMemberText(pop: HTMLElement, m: Member) {
+    const L = t();
+    (pop.querySelector('.mhead') as HTMLElement).innerHTML = `<b>${esc(m.name)}</b>${m.id === this.state.me?.id ? ` (${L.you})` : ''}<br><small>${m.role === 'gm' ? L.gm : L.player} · ${m.online ? L.online : L.offlineNow}</small>`;
+    const info = pop.querySelector('.minfo') as HTMLElement;
+    info.innerHTML = this.view.memberInfo?.(m) ?? '';
+    info.hidden = !info.innerHTML;
+  }
+
+  /**
+   * Updates the open member card's texts after presence or details changed. The buttons stay as they are,
+   * so a pending "tap again" is not lost; a member who left the room closes the card.
+   */
+  private refreshPop() {
+    const pop = this.root.querySelector('.pop') as HTMLElement | null;
+    if (!pop || pop.hidden || !pop.dataset.member) return;
+    const m = this.state.members.find((x) => x.id === pop.dataset.member);
+    if (!m) { pop.hidden = true; return; }
+    this.fillMemberText(pop, m);
   }
 
   /** Room code panel: a QR code linking to the room, the code, and Share. */
@@ -240,11 +319,32 @@ export class Room {
       { label: `${L.share} · ${this.code}`, run: () => this.share(roomUrl(this.code), `${L.code} ${this.code}`, `${L.copied}: ${this.code}`) },
       { label: L.rolls, run: () => openRollHistory(this.root.querySelector('.modal') as HTMLElement, this.state.rolls) },
       ...(this.view.menuItems?.() ?? []),
+      { label: L.recoveryKey, run: () => this.showSavedKey() },
+      { label: L.newKey, run: () => void this.askNewKey() },
       ...(installMode() ? [{ label: `⤓ ${L.install}`, run: () => (installMode() === 'ios' ? this.toast(L.installIos) : void promptInstall()) }] : []),
       { label: L.leave, run: () => { this.conn.send({ t: 'leave', deleteSheet: false }); this.exit(); } },
       ...(this.view.leaveItems?.() ?? []),
     ];
     menu.append(...items.map((a) => this.actionButton(a, close)));
+  }
+
+  // ---------- recovery key ----------
+  /** The recovery key of the character this device plays now (it may differ from this tab's until it reconnects). */
+  private showSavedKey() {
+    const saved = rooms.get(this.code, this.role);
+    if (saved?.token) this.showKey(saved.name, saved.token, saved.keyCreatedAt);
+  }
+
+  /** `recovered`: the key was just made by opening a recovery link, so the old printout no longer works. */
+  private showKey(name: string, token: string, createdAt: number | undefined, recovered = false) {
+    this.closeKeyScreen?.();
+    this.closeKeyScreen = openKeyScreen({ code: this.code, name, token, createdAt, recovered });
+  }
+
+  private async askNewKey() {
+    const L = t();
+    if (!(await confirmDialog(L.newKeyWarn, L.confirm, L.cancel))) return;
+    if (!this.conn.send({ t: 'renewKey' })) this.toast(L.offline);
   }
 
   private async share(url: string, text: string, copied: string) {

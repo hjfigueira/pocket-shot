@@ -8,7 +8,8 @@ const set = (k: string, v: unknown) => { try { localStorage.setItem(P + k, JSON.
 const del = (k: string) => { try { localStorage.removeItem(P + k); } catch {} };
 
 export interface Profile { name: string; role: Role }
-export interface RoomEntry { code: string; role: Role; name: string; token?: string; lastAt: number }
+/** A room this device has joined. `token` is the member's key; `memberId` and `keyCreatedAt` come with recovery keys. */
+export interface RoomEntry { code: string; role: Role; name: string; token?: string; lastAt: number; memberId?: string; keyCreatedAt?: number }
 
 export const profile = { load: () => get<Profile>('profile', { name: '', role: 'player' }), save: (p: Profile) => set('profile', p) };
 
@@ -16,8 +17,43 @@ export const rooms = {
   list: () => Object.values(get<Record<string, RoomEntry>>('rooms', {})).sort((a, b) => b.lastAt - a.lastAt),
   /** One entry per room and role, so the same device can be player in one tab and narrator in another. */
   get: (code: string, role: Role) => get<Record<string, RoomEntry>>('rooms', {})[`${code}:${role}`],
-  save: (e: RoomEntry) => { const all = get<Record<string, RoomEntry>>('rooms', {}); all[`${e.code}:${e.role}`] = e; set('rooms', all); },
-  forget: (code: string, role: Role) => { const all = get<Record<string, RoomEntry>>('rooms', {}); delete all[`${code}:${role}`]; set('rooms', all); del(`sheet:${code}`); if (role === 'gm') narratorKeys.forget(code); },
+  save: (e: RoomEntry) => {
+    const all = get<Record<string, RoomEntry>>('rooms', {});
+    adoptLegacySheet(all[`${e.code}:${e.role}`], e);
+    all[`${e.code}:${e.role}`] = e;
+    set('rooms', all);
+  },
+  /**
+   * Saves the entry unless another tab meanwhile saved a different character for this room and role: `usedToken`
+   * is the key the caller joined with, so a tab never overwrites the character this device plays now.
+   */
+  saveIfMine: (e: RoomEntry, usedToken: string | undefined) => {
+    const saved = rooms.get(e.code, e.role);
+    const someoneElse = saved?.token && saved.token !== usedToken && saved.memberId && saved.memberId !== e.memberId;
+    if (!someoneElse) rooms.save(e);
+  },
+  /** Forgets the room for this role entirely: for players with every local sheet copy, for narrators with the narrator key. */
+  forget: (code: string, role: Role) => {
+    const all = get<Record<string, RoomEntry>>('rooms', {});
+    delete all[`${code}:${role}`];
+    set('rooms', all);
+    if (role === 'player') localSheet.clearAll(code);
+    if (role === 'gm') narratorKeys.forget(code);
+  },
+  /**
+   * Forgets a key that stopped working, but only if it is still the one saved: another tab may already have saved
+   * a newer key or another character. Keeps the narrator key unless `narratorKey` asks to forget it too (the
+   * narrator was removed), so "Join as a new character" can still join as narrator.
+   */
+  forgetKey: (code: string, role: Role, token: string | undefined, opts: { narratorKey?: boolean } = {}) => {
+    const all = get<Record<string, RoomEntry>>('rooms', {});
+    const entry = all[`${code}:${role}`];
+    if (!token || entry?.token !== token) return;
+    if (role === 'player' && entry.memberId) localSheet.clear(code, entry.memberId);
+    delete all[`${code}:${role}`];
+    set('rooms', all);
+    if (role === 'gm' && opts.narratorKey) narratorKeys.forget(code);
+  },
 };
 
 /**
@@ -30,12 +66,36 @@ export const narratorKeys = {
   forget: (code: string) => { const all = get<Record<string, string>>('gmkeys', {}); delete all[code]; set('gmkeys', all); },
 };
 
-/** Local copy of the player's sheet for a room; `dirty` marks edits not yet sent. */
+interface SheetCopy { sheet: Sheet; dirty: boolean }
+
+/**
+ * An earlier build kept one sheet copy per room (`sheet:CODE`), and its saved entries had no member id. When such an
+ * entry first learns its member id with the same key, that copy is that member's and moves to their own key.
+ */
+function adoptLegacySheet(before: RoomEntry | undefined, after: RoomEntry) {
+  if (after.role !== 'player' || !before || before.memberId || !after.memberId || before.token !== after.token) return;
+  const copy = get<SheetCopy | null>(`sheet:${after.code}`, null);
+  if (copy) set(`sheet:${after.code}:${after.memberId}`, copy);
+  del(`sheet:${after.code}`);
+}
+
+/**
+ * Local copy of a player character's sheet, one per room and character (`sheet:CODE:MEMBERID`), so unsent edits
+ * (`dirty`) only ever go to their own character. Copies of characters this device no longer plays are kept.
+ */
 export const localSheet = {
-  load: (code: string): { sheet: Sheet; dirty: boolean } | undefined => {
-    const v = get<{ sheet: Sheet; dirty: boolean } | null>(`sheet:${code}`, null);
+  load: (code: string, memberId: string | undefined): SheetCopy | undefined => {
+    const v = memberId ? get<SheetCopy | null>(`sheet:${code}:${memberId}`, null) : null;
     return v ? { sheet: normalizeSheet(v.sheet), dirty: !!v.dirty } : undefined;
   },
-  save: (code: string, sheet: Sheet, dirty: boolean) => set(`sheet:${code}`, { sheet, dirty }),
+  save: (code: string, memberId: string, sheet: Sheet, dirty: boolean) => set(`sheet:${code}:${memberId}`, { sheet, dirty }),
+  clear: (code: string, memberId: string) => del(`sheet:${code}:${memberId}`),
+  /** Removes every copy of the room, including one left by an earlier build. */
+  clearAll: (code: string) => {
+    del(`sheet:${code}`);
+    try {
+      for (const k of Object.keys(localStorage)) if (k.startsWith(`${P}sheet:${code}:`)) localStorage.removeItem(k);
+    } catch {}
+  },
   empty: emptySheet,
 };

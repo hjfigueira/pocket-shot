@@ -1,5 +1,6 @@
 import type { Sheet } from '../../../shared/sheet';
 import type { ClientMsg, Member, RollEntry, ServerMsg } from '../../../shared/protocol';
+import type { HomeNotice } from '../home';
 
 /**
  * The contract between the room shell and a role.
@@ -31,12 +32,16 @@ export interface RoomContext {
   toast(msg: string): void;
   /** Rebuild the slides (e.g. a player joined or left). */
   rerender(): void;
+  /** Redraw the avatars and the open member card (e.g. a view's details about members changed). */
+  redrawMembers(): void;
   /** Scroll to the slide of this member, if there is one. */
   showMember(memberId: string): void;
   /** Share a link with the system share sheet, or copy it and show `copied`. */
   share(url: string, text: string, copied: string): void;
+  /** Forget the saved key, but only if it is still the one this tab joined with (another tab may play someone else now). */
+  forgetSaved(): void;
   /** Leave the room screen, optionally with a notice on the home screen. */
-  exit(notice?: string): void;
+  exit(notice?: HomeNotice): void;
 }
 
 export interface RoleView {
@@ -58,6 +63,8 @@ export interface RoleView {
   leaveItems?(): Action[];
   /** Buttons in a member's popover. */
   memberActions?(m: Member): Action[];
+  /** Extra HTML in a member's popover, under the role line (already escaped). */
+  memberInfo?(m: Member): string;
   destroy?(): void;
 }
 

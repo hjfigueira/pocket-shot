@@ -1,5 +1,7 @@
 import type { ClientMsg, ServerMsg } from '../../shared/protocol';
 
+const wsUrl = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+
 /** WebSocket with automatic reconnect. `onOpen` runs on every (re)connection, so the caller re-sends its join. */
 export class Connection {
   private ws?: WebSocket;
@@ -18,8 +20,7 @@ export class Connection {
 
   private connect() {
     if (this.closed) return;
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = (this.ws = new WebSocket(`${proto}://${location.host}/ws`));
+    const ws = (this.ws = new WebSocket(wsUrl()));
     ws.onopen = () => {
       this.retry = 0; this.online = true; this.onStatus(true); this.onOpen();
       clearInterval(this.pingTimer);
@@ -46,4 +47,29 @@ export class Connection {
     document.removeEventListener('visibilitychange', this.kick);
     this.ws?.close();
   }
+}
+
+export type IdentifyReply = Extract<ServerMsg, { t: 'identity' } | { t: 'error' }>;
+
+/**
+ * Asks the server who a recovery key belongs to, over a short-lived socket of its own (one question, no reconnect).
+ * Rejects when the server cannot be reached within 10 s.
+ */
+export function identifyKey(code: string, token: string): Promise<IdentifyReply> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(wsUrl());
+    const timer = setTimeout(() => { reject(new Error('timeout')); ws.close(); }, 10_000);
+    const ask: ClientMsg = { t: 'identify', code, token };
+    ws.onopen = () => ws.send(JSON.stringify(ask));
+    ws.onmessage = (e) => {
+      let m: ServerMsg;
+      try { m = JSON.parse(e.data); } catch { return; }
+      if (m.t !== 'identity' && m.t !== 'error') return;
+      clearTimeout(timer);
+      resolve(m);
+      ws.close();
+    };
+    // after a reply this does nothing: a settled promise ignores later calls
+    ws.onclose = () => { clearTimeout(timer); reject(new Error('closed')); };
+  });
 }

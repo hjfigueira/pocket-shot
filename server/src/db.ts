@@ -72,4 +72,20 @@ function migrate(db: DB) {
   const roomCols = (db.prepare('PRAGMA table_info(rooms)').all() as { name: string }[]).map((c) => c.name);
   // hash of the narrator key; NULL for rooms made before narrator keys (only their existing narrators get in)
   if (!roomCols.includes('gm_key_hash')) db.exec('ALTER TABLE rooms ADD COLUMN gm_key_hash TEXT');
+  // the room's first narrator, whom other narrators cannot remove (ADR 0006); no foreign key: the id stays after
+  // that member is gone, so the protection is never handed on. Existing rooms take their oldest narrator.
+  if (!roomCols.includes('creator_member_id')) {
+    db.exec('ALTER TABLE rooms ADD COLUMN creator_member_id TEXT');
+    db.exec(`UPDATE rooms SET creator_member_id =
+      (SELECT m.id FROM members m WHERE m.room_code = rooms.code AND m.role = 'gm' ORDER BY m.created_at, m.id LIMIT 1)`);
+  }
+
+  const memberCols = (db.prepare('PRAGMA table_info(members)').all() as { name: string }[]).map((c) => c.name);
+  // when the member's current key was made; members from before recovery keys get the day they joined
+  if (!memberCols.includes('key_created_at')) {
+    db.exec('ALTER TABLE members ADD COLUMN key_created_at INTEGER');
+    db.exec('UPDATE members SET key_created_at = created_at WHERE key_created_at IS NULL');
+  }
+  // set when a narrator revokes the key; NULL = the key works
+  if (!memberCols.includes('revoked_at')) db.exec('ALTER TABLE members ADD COLUMN revoked_at INTEGER');
 }

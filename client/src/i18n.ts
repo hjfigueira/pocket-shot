@@ -20,6 +20,7 @@ const pt = {
     bad_request: 'Algo deu errado. Tente de novo.', not_joined: 'Você não está numa sala.', forbidden: 'Ação não permitida.',
     rate_limited: 'Muitas ações seguidas. Espere um pouco.', create_failed: 'Não deu para criar a sala agora.',
     narrator_key: 'Para entrar como narrador, use o link de narrador que outro narrador da sala gerou.',
+    key_invalid: 'Esta chave não é mais válida.',
   } as Record<string, string>,
   kicked: 'Você foi removido da sala pelo narrador.',
   gmInvite: 'Link de narrador', gmInviteText: 'Link para entrar como narrador (o anterior deixa de valer)', gmInviteCopied: 'Link de narrador copiado. O anterior não vale mais.',
@@ -32,9 +33,27 @@ const pt = {
   menuSaved: 'Sua ficha fica salva nesta sala e neste aparelho.',
   roomQr: 'QR code da sala', scanToJoin: 'Aponte a câmera para entrar na sala', share: 'Compartilhar código', copied: 'Código copiado', rolls: 'Rolagens da sala', noRolls: 'Ninguém rolou ainda.',
   clearTemp: 'Limpar caixas temporárias', leave: 'Sair da sala', leaveDelete: 'Sair e apagar minha ficha', tapAgain: 'Toque de novo para confirmar',
-  language: 'Idioma', close: 'Fechar', online: 'online', offlineNow: 'offline', viewSheet: 'Ver ficha', kick: 'Remover da sala',
+  language: 'Idioma', close: 'Fechar', online: 'online', offlineNow: 'offline', viewSheet: 'Ver ficha',
   waiting: 'Aguardando jogadores', waitingHint: 'Passe o código da sala para os jogadores entrarem:',
   emptySheet: 'Ficha vazia', you: 'você', code: 'Sala',
+  recoveryKey: 'Chave de recuperação', yourRecoveryKey: 'Sua chave de recuperação',
+  keyWarn: 'Não compartilhe este QR code. Esta é sua chave de recuperação: imprima e guarde em um lugar seguro.',
+  keyHolder: (name: string) => `Quem tiver esta chave pode entrar na sala como ${name}.`,
+  keyScan: 'Para voltar à sala, aponte a câmera do celular para este QR code.',
+  keyCreated: (date: string) => `Chave criada em ${date}`,
+  print: 'Imprimir', newKey: 'Nova chave', confirm: 'Confirmar', cancel: 'Cancelar',
+  newKeyWarn: 'A chave atual deixa de funcionar em todos os lugares: impressões, outros aparelhos e links. Criar uma nova chave?',
+  switchAsk: (from: string, to: string) => `Este aparelho já é ${from} nesta sala. Trocar para ${to}?`, switch: 'Trocar',
+  joinNew: 'Entrar como novo personagem',
+  keyOffline: 'Sem conexão. Abra a chave de novo quando estiver online.',
+  revokeAccess: 'Revogar acesso', deleteCharacter: 'Apagar personagem', removeNarrator: 'Remover narrador', noAccess: 'Sem acesso',
+  lastOnline: (when: string) => `Online pela última vez em ${when}`,
+  connectionsOnline: (n: number) => `Online: ${n} ${n === 1 ? 'conexão' : 'conexões'}`,
+  issuedTitle: (name: string) => `Nova chave de ${name}`,
+  issuedHint: (name: string) => `Entregue esta chave só para quem joga ${name}. Ela aparece só agora: depois de fechar, não dá para ver de novo.`,
+  issuedOnce: 'Ela funciona uma vez: ao abrir, a pessoa recebe a própria chave.',
+  keyRecovered: 'Esta é uma chave nova. A chave impressa antiga não funciona mais.',
+  shareKey: 'Compartilhar', shareKeyText: (name: string) => `Chave de recuperação de ${name}`, keyCopied: 'Link da chave copiado',
 };
 type Dict = typeof pt;
 const en: Dict = {
@@ -53,6 +72,7 @@ const en: Dict = {
     bad_request: 'Something went wrong. Try again.', not_joined: 'You are not in a room.', forbidden: 'Not allowed.',
     rate_limited: 'Too many actions. Wait a moment.', create_failed: 'Could not create a room right now.',
     narrator_key: 'To join as narrator, use the narrator link another narrator of this room made.',
+    key_invalid: 'This key is no longer valid.',
   },
   kicked: 'The narrator removed you from the room.',
   gmInvite: 'Narrator link', gmInviteText: 'Link to join as narrator (the previous one stops working)', gmInviteCopied: 'Narrator link copied. The previous one no longer works.',
@@ -65,9 +85,27 @@ const en: Dict = {
   menuSaved: 'Your sheet is saved in this room and on this device.',
   roomQr: 'Room QR code', scanToJoin: 'Point a camera here to join the room', share: 'Share code', copied: 'Code copied', rolls: 'Room rolls', noRolls: 'Nobody has rolled yet.',
   clearTemp: 'Clear temporary boxes', leave: 'Leave room', leaveDelete: 'Leave and delete my sheet', tapAgain: 'Tap again to confirm',
-  language: 'Language', close: 'Close', online: 'online', offlineNow: 'offline', viewSheet: 'View sheet', kick: 'Remove from room',
+  language: 'Language', close: 'Close', online: 'online', offlineNow: 'offline', viewSheet: 'View sheet',
   waiting: 'Waiting for players', waitingHint: 'Give the players this room code:',
   emptySheet: 'Empty sheet', you: 'you', code: 'Room',
+  recoveryKey: 'Recovery key', yourRecoveryKey: 'Your recovery key',
+  keyWarn: 'Don’t share this QR code. This is your recovery key: print it and keep it safe.',
+  keyHolder: (name: string) => `Anyone holding this key can enter the room as ${name}.`,
+  keyScan: 'To get back into the room, scan this QR code with your phone’s camera.',
+  keyCreated: (date: string) => `Key created ${date}`,
+  print: 'Print', newKey: 'New key', confirm: 'Confirm', cancel: 'Cancel',
+  newKeyWarn: 'Your current key will stop working everywhere: printouts, other devices and links. Create a new key?',
+  switchAsk: (from: string, to: string) => `This device is already ${from} in this room. Switch to ${to}?`, switch: 'Switch',
+  joinNew: 'Join as a new character',
+  keyOffline: 'No connection. Open the key again when you are online.',
+  revokeAccess: 'Revoke access', deleteCharacter: 'Delete character', removeNarrator: 'Remove narrator', noAccess: 'No access',
+  lastOnline: (when: string) => `Last online ${when}`,
+  connectionsOnline: (n: number) => `Online: ${n} ${n === 1 ? 'connection' : 'connections'}`,
+  issuedTitle: (name: string) => `New key for ${name}`,
+  issuedHint: (name: string) => `Give this key only to the person who plays ${name}. It is shown only now: once closed, it cannot be shown again.`,
+  issuedOnce: 'It works once: when they open it, they get their own key.',
+  keyRecovered: 'This is a new key. Your old printout no longer works.',
+  shareKey: 'Share', shareKeyText: (name: string) => `Recovery key for ${name}`, keyCopied: 'Key link copied',
 };
 
 const dicts = { pt, en };
@@ -92,4 +130,10 @@ export function setLang(l: Lang) {
   listeners.forEach((f) => f());
 }
 export const onLang = (f: () => void) => { listeners.add(f); return () => listeners.delete(f); };
+
+const locale = () => (lang === 'pt' ? 'pt-BR' : 'en-GB');
+/** "19 de dezembro de 2026" / "19 December 2026". */
+export const formatDate = (ms: number) => new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
+/** Date and time, for "last online". */
+export const formatDateTime = (ms: number) => new Date(ms).toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 setLang(lang);
