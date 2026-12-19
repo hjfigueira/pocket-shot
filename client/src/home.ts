@@ -1,5 +1,6 @@
 import { t, getLang, setLang, onLang, type Lang } from './i18n';
 import { profile, rooms, narratorKeys } from './store';
+import { qrSvg } from './room/qr';
 import { installMode, onInstallChange, promptInstall } from './pwa';
 import { isRoomCode, normalizeCode, type Role } from '../../shared/protocol';
 
@@ -15,6 +16,7 @@ export function renderHome(root: HTMLElement, enter: (code: string, role: Role, 
   off?.();
   const p = profile.load();
   let code = prefill ?? '';
+  let showQr = false;
   const draw = () => {
     const L = t();
     const recent = rooms.list().slice(0, 6);
@@ -30,6 +32,7 @@ ${(['player', 'gm'] as Role[]).map((r) => `<label class="role"><input type="radi
 <div class="joinrow"><label class="fieldset grow"><span>${L.roomCode}</span><input id="code" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text" placeholder="ABCD2345" value="${esc(code)}"></label><button type="button" class="primary" id="join">${L.join}</button></div>
 <p class="err" id="err" role="alert"></p>
 ${installMode() ? `<div class="install"><button type="button" class="secondary" id="install">⤓ ${L.install}</button><p class="hint" id="install-hint" hidden>${L.installIos}</p></div>` : ''}
+<div class="siteqr"><button type="button" class="secondary" id="siteqr" aria-expanded="${showQr}" aria-controls="siteqr-box">${showQr ? L.siteQrHide : L.siteQrShow}</button><div id="siteqr-box"${showQr ? '' : ' hidden'}>${showQr ? `${qrSvg(location.origin + '/', `${L.siteQr}: ${location.host}`)}<p><b>${esc(location.host)}</b><br>${L.scanToOpen}</p>` : ''}</div></div>
 ${recent.length ? `<section class="recent"><h2>${L.recent}</h2><ul>${recent.map((r) => `<li><button type="button" class="go" data-code="${r.code}" data-role="${r.role}"><b>${r.code}</b><span>${esc(r.name)} · ${r.role === 'gm' ? L.asGm : L.asPlayer}</span></button><button type="button" class="x" data-forget="${r.code}" data-role="${r.role}" aria-label="${L.forget} ${r.code}">✕</button></li>`).join('')}</ul></section>` : ''}
 </div>`;
     const $ = <T extends HTMLElement>(s: string) => root.querySelector(s) as T;
@@ -71,6 +74,7 @@ ${recent.length ? `<section class="recent"><h2>${L.recent}</h2><ul>${recent.map(
       if (installMode() === 'ios') { ($('#install-hint') as HTMLElement).hidden = false; return; }
       void promptInstall();
     });
+    $('#siteqr').addEventListener('click', () => { showQr = !showQr; draw(); $('#siteqr').focus(); });
     root.querySelectorAll<HTMLButtonElement>('[data-forget]').forEach((b) => b.addEventListener('click', () => { rooms.forget(b.dataset.forget!, b.dataset.role as Role); draw(); }));
   };
   const offLang = onLang(draw), offInstall = onInstallChange(draw);
