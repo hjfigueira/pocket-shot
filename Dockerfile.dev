@@ -1,0 +1,12 @@
+# Development image: the project folder is mounted at /app (see docker-compose.yml) and runs `npm run dev`
+# with hot reload. Production uses Dockerfile.
+FROM node:22-bookworm-slim
+# toolchain in case better-sqlite3 has no prebuilt binary for the platform
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+# node_modules live in a volume of their own: Linux binaries must not mix with the host's (Windows/macOS) ones
+COPY package.json package-lock.json ./
+RUN npm ci && sha1sum package-lock.json > node_modules/.lock-hash
+EXPOSE 3000 5173
+# reinstall only when package-lock.json changed since the volume was filled
+CMD ["sh", "-c", "sha1sum -c --status node_modules/.lock-hash || { npm install --no-audit --no-fund && sha1sum package-lock.json > node_modules/.lock-hash; }; exec npm run dev"]

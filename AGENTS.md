@@ -5,7 +5,8 @@ Pocket Shot is a companion app for One Page RPG: a Node 22 + TypeScript server (
 `e2e/` (Playwright).
 
 ```
-npm run dev              # server on :3000, client on :5173
+docker compose up -d --build   # dev in Docker with hot reload: server :3000, client :5173
+npm run dev              # the same without Docker
 npm run check            # everything CI checks, except UI tests (below)
 npm run test:e2e         # UI tests in a real browser (Playwright)
 ```

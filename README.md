@@ -29,6 +29,21 @@ Pocket Shot is a progressive web app. On Android and in Chrome/Edge on desktop, 
 
 ## Running locally
 
+In Docker, with hot reload (the project folder is mounted into the container, which runs `npm run dev`):
+
+```bash
+docker compose up -d --build   # client http://localhost:5173 · server :3000
+docker compose logs -f         # follow both
+docker compose down            # stop (the database stays in the pocket-shot-data volume)
+```
+
+Edits on the host restart the server (tsx) and update the page (Vite); tsx and Vite poll for changes, because file
+events from a Windows or macOS host do not reach the container. `node_modules` live in their own volume (Linux
+binaries) and are reinstalled on start when `package-lock.json` changed. `docker-compose.yml` and `Dockerfile.dev`
+are for development only; production uses `Dockerfile`.
+
+Without Docker:
+
 ```bash
 npm install
 npm run dev          # Vite on :5173 (with proxy) + server on :3000
