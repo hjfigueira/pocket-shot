@@ -6,7 +6,7 @@ services:
     restart: unless-stopped
     ports:
       # only this machine; put a TLS reverse proxy (Traefik/Dokploy) in front for public access
-      - "127.0.0.1:3000:3000"
+      - '127.0.0.1:3000:3000'
     environment:
       # one reverse proxy in front (Traefik/Dokploy) appends the client IP to X-Forwarded-For; 0 without a proxy
       TRUST_PROXY: 1

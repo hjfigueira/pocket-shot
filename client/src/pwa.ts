@@ -16,14 +16,19 @@ const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((f) => f());
 
 /** Running as an installed app (home screen / app window), not in a browser tab. */
-export const installed = () =>
-  matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+const installed = () =>
+  matchMedia('(display-mode: standalone)').matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 /** iPhone/iPad Safari: can be added to the home screen, but only by hand. */
-const ios = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// iPadOS Safari presents itself as a Mac; a touch screen tells them apart
+const ios = () =>
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 /** How this device can install the app right now: through the browser prompt, by hand (iOS), or not at all. */
-export const installMode = (): 'prompt' | 'ios' | null => (installed() ? null : deferred ? 'prompt' : ios() ? 'ios' : null);
+export const installMode = (): 'prompt' | 'ios' | null =>
+  installed() ? null : deferred ? 'prompt' : ios() ? 'ios' : null;
 
 /** Shows the browser's install dialog. Resolves true if the user accepted. */
 export async function promptInstall(): Promise<boolean> {
@@ -43,10 +48,21 @@ export function onInstallChange(f: () => void) {
 }
 
 export function setupPwa() {
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e as InstallPromptEvent; changed(); });
-  addEventListener('appinstalled', () => { deferred = undefined; changed(); });
+  addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferred = e as InstallPromptEvent;
+    changed();
+  });
+  addEventListener('appinstalled', () => {
+    deferred = undefined;
+    changed();
+  });
   // only the production build: in dev, Vite serves modules the worker should not get in the way of
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-    addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('service worker not registered', e)); });
+    addEventListener('load', () => {
+      navigator.serviceWorker
+        .register('/sw.js')
+        .catch((e: unknown) => console.warn('service worker not registered', e));
+    });
   }
 }

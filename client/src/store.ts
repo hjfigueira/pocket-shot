@@ -1,17 +1,52 @@
 import type { Role } from '../../shared/protocol';
 import { normalizeSheet, emptySheet, type Sheet } from '../../shared/sheet';
+import { omitKey } from './room/util';
 
 /** Everything the client keeps in localStorage. */
 const P = 'pocket-shot:';
-const get = <T>(k: string, d: T): T => { try { const v = localStorage.getItem(P + k); return v ? JSON.parse(v) : d; } catch { return d; } };
-const set = (k: string, v: unknown) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch {} };
-const del = (k: string) => { try { localStorage.removeItem(P + k); } catch {} };
+// storage can be full or blocked (private mode); the app then works without it, so failures are ignored
+const get = <T>(k: string, d: T): T => {
+  try {
+    const v = localStorage.getItem(P + k);
+    return v ? (JSON.parse(v) as T) : d;
+  } catch {
+    return d;
+  }
+};
+const set = (k: string, v: unknown) => {
+  try {
+    localStorage.setItem(P + k, JSON.stringify(v));
+  } catch {
+    /* see above */
+  }
+};
+const del = (k: string) => {
+  try {
+    localStorage.removeItem(P + k);
+  } catch {
+    /* see above */
+  }
+};
 
-export interface Profile { name: string; role: Role }
+export interface Profile {
+  name: string;
+  role: Role;
+}
 /** A room this device has joined. `token` is the member's key; `memberId` and `keyCreatedAt` come with recovery keys. */
-export interface RoomEntry { code: string; role: Role; name: string; token?: string; lastAt: number; memberId?: string; keyCreatedAt?: number }
+export interface RoomEntry {
+  code: string;
+  role: Role;
+  name: string;
+  token?: string;
+  lastAt: number;
+  memberId?: string;
+  keyCreatedAt?: number;
+}
 
-export const profile = { load: () => get<Profile>('profile', { name: '', role: 'player' }), save: (p: Profile) => set('profile', p) };
+export const profile = {
+  load: () => get<Profile>('profile', { name: '', role: 'player' }),
+  save: (p: Profile) => set('profile', p),
+};
 
 export const rooms = {
   list: () => Object.values(get<Record<string, RoomEntry>>('rooms', {})).sort((a, b) => b.lastAt - a.lastAt),
@@ -34,9 +69,7 @@ export const rooms = {
   },
   /** Forgets the room for this role entirely: for players with every local sheet copy, for narrators with the narrator key. */
   forget: (code: string, role: Role) => {
-    const all = get<Record<string, RoomEntry>>('rooms', {});
-    delete all[`${code}:${role}`];
-    set('rooms', all);
+    set('rooms', omitKey(get<Record<string, RoomEntry>>('rooms', {}), `${code}:${role}`));
     if (role === 'player') localSheet.clearAll(code);
     if (role === 'gm') narratorKeys.forget(code);
   },
@@ -50,8 +83,7 @@ export const rooms = {
     const entry = all[`${code}:${role}`];
     if (!token || entry?.token !== token) return;
     if (role === 'player' && entry.memberId) localSheet.clear(code, entry.memberId);
-    delete all[`${code}:${role}`];
-    set('rooms', all);
+    set('rooms', omitKey(all, `${code}:${role}`));
     if (role === 'gm' && opts.narratorKey) narratorKeys.forget(code);
   },
 };
@@ -62,11 +94,18 @@ export const rooms = {
  */
 export const narratorKeys = {
   get: (code: string) => get<Record<string, string>>('gmkeys', {})[code],
-  save: (code: string, key: string) => { const all = get<Record<string, string>>('gmkeys', {}); all[code] = key; set('gmkeys', all); },
-  forget: (code: string) => { const all = get<Record<string, string>>('gmkeys', {}); delete all[code]; set('gmkeys', all); },
+  save: (code: string, key: string) => {
+    const all = get<Record<string, string>>('gmkeys', {});
+    all[code] = key;
+    set('gmkeys', all);
+  },
+  forget: (code: string) => set('gmkeys', omitKey(get<Record<string, string>>('gmkeys', {}), code)),
 };
 
-interface SheetCopy { sheet: Sheet; dirty: boolean }
+interface SheetCopy {
+  sheet: Sheet;
+  dirty: boolean;
+}
 
 /**
  * An earlier build kept one sheet copy per room (`sheet:CODE`), and its saved entries had no member id. When such an
@@ -85,17 +124,21 @@ function adoptLegacySheet(before: RoomEntry | undefined, after: RoomEntry) {
  */
 export const localSheet = {
   load: (code: string, memberId: string | undefined): SheetCopy | undefined => {
-    const v = memberId ? get<SheetCopy | null>(`sheet:${code}:${memberId}`, null) : null;
+    // saved by this or an earlier build, so every field is checked
+    const v = memberId ? get<Partial<SheetCopy> | null>(`sheet:${code}:${memberId}`, null) : null;
     return v ? { sheet: normalizeSheet(v.sheet), dirty: !!v.dirty } : undefined;
   },
-  save: (code: string, memberId: string, sheet: Sheet, dirty: boolean) => set(`sheet:${code}:${memberId}`, { sheet, dirty }),
+  save: (code: string, memberId: string, sheet: Sheet, dirty: boolean) =>
+    set(`sheet:${code}:${memberId}`, { sheet, dirty }),
   clear: (code: string, memberId: string) => del(`sheet:${code}:${memberId}`),
   /** Removes every copy of the room, including one left by an earlier build. */
   clearAll: (code: string) => {
     del(`sheet:${code}`);
     try {
       for (const k of Object.keys(localStorage)) if (k.startsWith(`${P}sheet:${code}:`)) localStorage.removeItem(k);
-    } catch {}
+    } catch {
+      /* storage blocked: nothing to remove */
+    }
   },
   empty: emptySheet,
 };

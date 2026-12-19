@@ -6,3 +6,6 @@ data
 .git
 .github
 test-results
+coverage
+playwright-report
+e2e

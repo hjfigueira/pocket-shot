@@ -22,9 +22,13 @@ export const config = {
    * Dev only: the client's dev server (Vite), probed by the health check instead of the built files.
    * Under `npm run dev` (npm sets npm_lifecycle_event to the script name) it defaults to Vite's port from vite.config.ts.
    */
-  clientUrl: process.env.CLIENT_URL || (process.env.npm_lifecycle_event === 'dev:server' ? 'http://localhost:5173/' : undefined),
+  clientUrl:
+    process.env.CLIENT_URL || (process.env.npm_lifecycle_event === 'dev:server' ? 'http://localhost:5173/' : undefined),
   /** Extra origins allowed to open the WebSocket, comma separated (the page's own host is always allowed). */
-  allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+  allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
   /** Roll history kept per room. */
   rollHistory: num(process.env.ROLL_HISTORY, 50),
 };

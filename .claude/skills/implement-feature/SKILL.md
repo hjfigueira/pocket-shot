@@ -15,8 +15,11 @@ The refined prompt, accepted ADRs, the `.feature` files and `.specs/diagrams/<fe
 ## Do
 1. **Follow the change plan** from the diagrams, in small steps. If the plan turns out wrong or incomplete,
    stop at that point and report it as a deviation instead of redesigning on the fly.
-2. **Test first where it pays**: for server behaviour and pure functions, write the failing test from the
-   scenario, then the code. Name tests after the scenario they cover. Tests go in `test/`.
+2. **Test first where it pays**: write the failing test from the scenario, then the code. Name tests after the
+   scenario they cover. Pick the cheapest layer that proves the behaviour:
+   - unit (`test/unit/`): pure functions in `shared/` and small server parts;
+   - integration (`test/integration/`): server behaviour over HTTP and WebSocket;
+   - UI (`e2e/`, Playwright): main user flows that only a browser can show (screens, links, storage).
 3. **Write plain code**:
    - descriptive names; functions that do one thing; early returns over deep nesting;
    - match the style around you (formatting, naming, how errors are sent);
@@ -33,11 +36,12 @@ The refined prompt, accepted ADRs, the `.feature` files and `.specs/diagrams/<fe
 
 ## Done means
 ```
-npm run typecheck
-npm test
-npm run build
+npm run lint:fix && npm run format
+npm run check
+npm run test:e2e
 ```
-all pass, every scenario is covered by a test or was checked by hand in the running app (say which), and the
+all pass (`check` runs typecheck, lint, format check, Knip, unit and integration tests and the build). Never add
+an `eslint-disable`, `@ts-ignore` or skipped test to get there without reporting it as a deviation. Also: every scenario is covered by a test or was checked by hand in the running app (say which), and the
 diff contains only what the feature needs. Do not commit.
 
 ## Report

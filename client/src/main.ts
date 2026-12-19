@@ -9,20 +9,24 @@ import { setupPwa } from './pwa';
 import { narratorKeys, profile } from './store';
 import { openRoom, type Room } from './room';
 import type { Role } from '../../shared/protocol';
+import { findElement } from './room/util';
 
 document.body.insertAdjacentHTML('afterbegin', dice);
 setupPwa();
-const app = document.getElementById('app')!;
+const app = findElement(document, '#app', HTMLElement);
 let room: Room | undefined;
 
 export function goHome(notice?: HomeNotice) {
-  room?.destroy(); room = undefined;
+  room?.destroy();
+  room = undefined;
   history.replaceState(null, '', '/');
   renderHome(app, enterRoom, notice);
 }
 
 /** `recover`: the room was opened from a recovery link whose key this device did not hold yet (ADR 0005). */
-export interface EnterOpts { recover?: boolean }
+export interface EnterOpts {
+  recover?: boolean;
+}
 
 export function enterRoom(code: string, role: Role, name: string, opts?: EnterOpts) {
   history.replaceState(null, '', `/r/${code}`);
@@ -34,9 +38,10 @@ export function enterRoom(code: string, role: Role, name: string, opts?: EnterOp
 // and removed from the address bar so it doesn't linger in history or get shared by accident.
 // A recovery key link adds #k=KEY and opens the room as the member the key belongs to.
 const m = location.pathname.match(/^\/r\/([A-Za-z0-9]{6}|[A-Za-z0-9]{8})$/);
-const code = m?.[1].toUpperCase();
+const code = m?.[1]?.toUpperCase();
 const hash = new URLSearchParams(location.hash.slice(1));
-const gmKey = hash.get('gm'), recoveryKey = hash.get('k');
+const gmKey = hash.get('gm'),
+  recoveryKey = hash.get('k');
 if (code && gmKey) {
   narratorKeys.save(code, gmKey);
   profile.save({ ...profile.load(), role: 'gm' });

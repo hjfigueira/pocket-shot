@@ -10,7 +10,10 @@
     {
       "name": "pocket-shot-prod",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "set PORT=3100&& set STATIC_DIR=dist/client&& set DB_PATH=./data/prod-check.db&& npm start"],
+      "runtimeArgs": [
+        "/c",
+        "set PORT=3100&& set STATIC_DIR=dist/client&& set DB_PATH=./data/prod-check.db&& npm start"
+      ],
       "port": 3100
     }
   ]

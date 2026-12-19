@@ -11,10 +11,18 @@ import type { HomeNotice } from '../home';
  */
 
 /** One page of the horizontal track. memberId ties it to a player, so nav and "view sheet" can find it. */
-export interface Slide { label: string; el: HTMLElement; memberId?: string }
+export interface Slide {
+  label: string;
+  el: HTMLElement;
+  memberId?: string;
+}
 
 /** A menu entry or member action. confirm = needs a second tap ("tap again") before running. */
-export interface Action { label: string; run: () => void; confirm?: boolean }
+export interface Action {
+  label: string;
+  run: () => void;
+  confirm?: boolean;
+}
 
 /** Room data kept by the shell from server messages. Views read it; only the shell replaces it. */
 export interface RoomState {

@@ -28,8 +28,12 @@ export class PlayerView implements RoleView {
     const { code, state } = this.ctx;
     const local = localSheet.load(code, m.you.id);
     // edits made while offline win over the server copy
-    if (local?.dirty) { state.sheets[m.you.id] = local.sheet; this.ctx.send({ t: 'sheet', sheet: local.sheet }); }
-    localSheet.save(code, m.you.id, state.sheets[m.you.id], false);
+    if (local?.dirty) {
+      state.sheets[m.you.id] = local.sheet;
+      this.ctx.send({ t: 'sheet', sheet: local.sheet });
+    }
+    const sheet = state.sheets[m.you.id];
+    if (sheet) localSheet.save(code, m.you.id, sheet, false);
   }
 
   onMessage(m: ServerMsg) {
@@ -41,11 +45,15 @@ export class PlayerView implements RoleView {
   }
 
   slides(): Slide[] {
-    const L = t(), { state, code } = this.ctx;
+    const L = t(),
+      { state, code } = this.ctx;
     const s = state.me ? state.sheets[state.me.id] : localSheet.load(code, this.joiningAs())?.sheet;
     this.sheet = createSheet(s ?? emptySheet(), {
       onChange: (x) => this.changed(x),
-      onRoll: (a, b) => { this.flush(); if (!this.ctx.send({ t: 'roll', attrs: [a, b] })) this.ctx.toast(L.offline); },
+      onRoll: (a, b) => {
+        this.flush();
+        if (!this.ctx.send({ t: 'roll', attrs: [a, b] })) this.ctx.toast(L.offline);
+      },
     });
     return [{ label: L.sheet, el: this.sheet.el }];
   }
@@ -54,20 +62,31 @@ export class PlayerView implements RoleView {
     return this.sheet ? [this.sheet.pickBar] : [];
   }
 
-  menuNote() { return t().menuSaved; }
+  menuNote() {
+    return t().menuSaved;
+  }
 
   menuItems(): Action[] {
     return [{ label: t().clearTemp, run: () => this.sheet?.clearTemporary() }];
   }
 
   leaveItems(): Action[] {
-    return [{
-      label: t().leaveDelete, confirm: true,
-      run: () => { this.ctx.send({ t: 'leave', deleteSheet: true }); this.ctx.forgetSaved(); this.ctx.exit(); },
-    }];
+    return [
+      {
+        label: t().leaveDelete,
+        confirm: true,
+        run: () => {
+          this.ctx.send({ t: 'leave', deleteSheet: true });
+          this.ctx.forgetSaved();
+          this.ctx.exit();
+        },
+      },
+    ];
   }
 
-  destroy() { clearTimeout(this.sendTimer); }
+  destroy() {
+    clearTimeout(this.sendTimer);
+  }
 
   private changed(s: Sheet) {
     const { state, code } = this.ctx;

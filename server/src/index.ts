@@ -10,7 +10,9 @@ const store = new Store(db);
 const hub = new Hub(store);
 const server = createHttpServer(store, hub, config.staticDir);
 
-server.listen(config.port, config.host, () => console.log(`pocket-shot listening on http://${config.host}:${config.port} (db ${config.dbPath})`));
+server.listen(config.port, config.host, () =>
+  console.log(`pocket-shot listening on http://${config.host}:${config.port} (db ${config.dbPath})`),
+);
 
 if (config.cleanupIntervalHours > 0) {
   const tick = () => runCleanup(store, config.inactiveDays);
@@ -21,7 +23,10 @@ if (config.cleanupIntervalHours > 0) {
 const shutdown = () => {
   console.log('shutting down');
   hub.close();
-  server.close(() => { db.close(); process.exit(0); });
+  server.close(() => {
+    db.close();
+    process.exit(0);
+  });
   setTimeout(() => process.exit(0), 5_000).unref();
 };
 process.on('SIGTERM', shutdown);

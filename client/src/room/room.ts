@@ -1,11 +1,11 @@
 import { Connection } from '../net';
-import { t, setLang, onLang, rulePanels, ruleLabels, type Lang } from '../i18n';
+import { t, setLang, onLang, rulePanels, ruleLabels, errorText, type Lang } from '../i18n';
 import { langSwitch, type HomeNotice } from '../home';
 import { rooms, profile } from '../store';
 import { confirmDialog } from '../dialog';
 import type { ClientMsg, Member, Role, ServerMsg } from '../../../shared/protocol';
 import type { EnterOpts } from '../main';
-import { esc, initials } from './util';
+import { esc, findElement, initials, omitKey } from './util';
 import { showRollCard, openRollHistory } from './rolls';
 import { qrSvg, roomUrl } from './qr';
 import { openKeyScreen } from './keyscreen';
@@ -18,7 +18,8 @@ import type { Action, RoleView, RoleViewFactory, RoomContext, RoomState, Slide }
  * the join handshake and the saved-room bookkeeping.
  */
 export class Room {
-  private conn: Connection;
+  /** Undefined only during the first render, which runs before the connection is opened. */
+  private conn?: Connection;
   private state: RoomState = { members: [], sheets: {}, rolls: [] };
   private view: RoleView;
   private cur = 0;
@@ -37,19 +38,31 @@ export class Room {
   private recoverPending: boolean;
   private closeKeyScreen?: () => void;
 
-  constructor(private root: HTMLElement, private code: string, private role: Role, private name: string, private exit: (notice?: HomeNotice) => void, makeView: RoleViewFactory, opts: EnterOpts = {}) {
+  constructor(
+    private root: HTMLElement,
+    private code: string,
+    private role: Role,
+    private name: string,
+    private exit: (notice?: HomeNotice) => void,
+    makeView: RoleViewFactory,
+    opts: EnterOpts = {},
+  ) {
     this.recoverPending = !!opts.recover;
     document.body.className = 'in-room';
     this.view = makeView(this.context());
     this.offLang = onLang(() => this.render());
     this.render();
-    this.conn = new Connection((m) => this.onMsg(m), () => this.join(), (on) => this.status(on));
+    this.conn = new Connection(
+      (m) => this.onMsg(m),
+      () => this.join(),
+      (on) => this.status(on),
+    );
     addEventListener('resize', this.fit);
     addEventListener('keydown', this.keys);
   }
 
   destroy() {
-    this.conn.close();
+    this.conn?.close();
     this.offLang();
     this.offInstall();
     removeEventListener('resize', this.fit);
@@ -65,10 +78,17 @@ export class Room {
       send: (m: ClientMsg) => this.confirmed && (this.conn?.send(m) ?? false),
       toast: (msg) => this.toast(msg),
       rerender: () => this.render(),
-      redrawMembers: () => { this.drawAvatars(); this.drawNav(); this.refreshPop(); },
+      redrawMembers: () => {
+        this.drawAvatars();
+        this.drawNav();
+        this.refreshPop();
+      },
       share: (url, text, copied) => void this.share(url, text, copied),
       forgetSaved: () => rooms.forgetKey(this.code, this.role, this.sentToken),
-      showMember: (id) => { const i = this.slides.findIndex((s) => s.memberId === id); if (i >= 0) this.go(i); },
+      showMember: (id) => {
+        const i = this.slides.findIndex((s) => s.memberId === id);
+        if (i >= 0) this.go(i);
+      },
       exit: (notice) => this.exit(notice),
     };
   }
@@ -89,42 +109,89 @@ export class Room {
     } else {
       this.sentToken = saved?.token;
     }
-    this.conn.send({
-      t: 'join', code: this.code, role: this.role, name: this.name, token: this.sentToken,
+    this.conn?.send({
+      t: 'join',
+      code: this.code,
+      role: this.role,
+      name: this.name,
+      token: this.sentToken,
       ...(this.recoverPending ? { recover: true as const } : {}),
       ...this.view.joinFields?.(),
     });
   }
 
   private onMsg(m: ServerMsg) {
-    const L = t(), s = this.state;
+    const L = t(),
+      s = this.state;
     switch (m.t) {
       case 'joined': {
         // a join without a saved key made a new member, and a recovery made a new key: show it (reconnects and returns send the key).
         // A recovery with the creator's key keeps the key (ADR 0005 addendum), so nothing new to show then.
-        const recovered = this.recoverPending && m.token !== this.sentToken, showKey = !this.sentToken || recovered;
+        const recovered = this.recoverPending && m.token !== this.sentToken,
+          showKey = !this.sentToken || recovered;
         this.recoverPending = false;
         this.confirmed = true;
-        s.me = m.you; s.members = m.members; s.sheets = m.sheets; s.rolls = m.rolls;
+        s.me = m.you;
+        s.members = m.members;
+        s.sheets = m.sheets;
+        s.rolls = m.rolls;
         this.name = m.you.name;
-        rooms.saveIfMine({ code: m.code, role: this.role, name: m.you.name, token: m.token, memberId: m.you.id, keyCreatedAt: m.keyCreatedAt, lastAt: Date.now() }, this.sentToken);
+        rooms.saveIfMine(
+          {
+            code: m.code,
+            role: this.role,
+            name: m.you.name,
+            token: m.token,
+            memberId: m.you.id,
+            keyCreatedAt: m.keyCreatedAt,
+            lastAt: Date.now(),
+          },
+          this.sentToken,
+        );
         this.sentToken = m.token;
         this.view.onJoined?.(m);
         this.render();
         if (showKey) this.showKey(m.you.name, m.token, m.keyCreatedAt, recovered);
         break;
       }
-      case 'presence': s.members = m.members; this.drawAvatars(); this.drawNav(); this.refreshPop(); break;
+      case 'presence':
+        s.members = m.members;
+        this.drawAvatars();
+        this.drawNav();
+        this.refreshPop();
+        break;
       case 'newKey':
         if (!s.me || m.memberId !== s.me.id) break; // a key a narrator gave a player: the narrator view shows it
-        rooms.saveIfMine({ code: this.code, role: this.role, name: s.me.name, token: m.token, memberId: s.me.id, keyCreatedAt: m.keyCreatedAt, lastAt: Date.now() }, this.sentToken);
+        rooms.saveIfMine(
+          {
+            code: this.code,
+            role: this.role,
+            name: s.me.name,
+            token: m.token,
+            memberId: s.me.id,
+            keyCreatedAt: m.keyCreatedAt,
+            lastAt: Date.now(),
+          },
+          this.sentToken,
+        );
         this.sentToken = m.token;
         this.showKey(s.me.name, m.token, m.keyCreatedAt);
         break;
-      case 'sheet': s.sheets[m.memberId] = m.sheet; break;
-      case 'sheetRemoved': delete s.sheets[m.memberId]; break;
-      case 'roll': s.rolls.push(m.roll); s.rolls = s.rolls.slice(-50); this.showRoll(m.roll); break;
-      case 'kicked': rooms.forgetKey(this.code, this.role, this.sentToken, { narratorKey: true }); this.exit(L.kicked); return;
+      case 'sheet':
+        s.sheets[m.memberId] = m.sheet;
+        break;
+      case 'sheetRemoved':
+        s.sheets = omitKey(s.sheets, m.memberId);
+        break;
+      case 'roll':
+        s.rolls.push(m.roll);
+        s.rolls = s.rolls.slice(-50);
+        this.showRoll(m.roll);
+        break;
+      case 'kicked':
+        rooms.forgetKey(this.code, this.role, this.sentToken, { narratorKey: true });
+        this.exit(L.kicked);
+        return;
       case 'error':
         if (m.code === 'key_invalid') {
           rooms.forgetKey(this.code, this.role, this.sentToken);
@@ -138,7 +205,7 @@ export class Room {
           this.exit(L.errors[m.code]);
           return;
         }
-        this.toast(L.errors[m.code] ?? L.errors.bad_request);
+        this.toast(errorText(m.code));
         break;
     }
     this.view.onMessage?.(m);
@@ -154,8 +221,9 @@ export class Room {
     const keep = this.slides[this.cur]?.memberId ?? this.cur;
     this.slides = [...this.view.slides()];
     rulePanels().forEach((html, i) => {
-      const tmp = document.createElement('div'); tmp.innerHTML = html;
-      this.slides.push({ label: ruleLabels()[i], el: tmp.firstElementChild as HTMLElement });
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      this.slides.push({ label: ruleLabels()[i] ?? '', el: tmp.firstElementChild as HTMLElement });
     });
 
     this.root.innerHTML = `<div class="topbar"><button type="button" class="codechip" aria-label="${L.roomQr}" aria-haspopup="dialog"><small>${L.code}</small>${this.code}</button><div class="avatars"></div></div>
@@ -164,20 +232,43 @@ export class Room {
 <div class="rollcards" aria-live="polite"></div>
 <nav aria-label="${L.sheet}"><div class="dots"></div><button type="button" class="more" aria-label="Menu" aria-expanded="false">⋯</button></nav>
 <div class="menu" role="menu"></div><div class="pop" hidden></div><div class="toast" role="status"></div><div class="modal" hidden></div>`;
-    const track = this.root.querySelector('.track')!;
-    for (const s of this.slides) { const sec = document.createElement('section'); sec.className = 'slide'; sec.append(s.el); track.append(sec); }
+    const track = findElement(this.root, '.track', HTMLDivElement);
+    for (const s of this.slides) {
+      const sec = document.createElement('section');
+      sec.className = 'slide';
+      sec.append(s.el);
+      track.append(sec);
+    }
     this.root.append(...(this.view.overlays?.() ?? []));
     this.status(this.conn?.online ?? true);
-    this.drawAvatars(); this.drawNav(); this.drawMenu();
+    this.drawAvatars();
+    this.drawNav();
+    this.drawMenu();
 
-    track.addEventListener('scroll', () => {
-      clearTimeout((track as HTMLElement & { _t?: number })._t);
-      (track as HTMLElement & { _t?: number })._t = window.setTimeout(() => { this.cur = Math.round(track.scrollLeft / track.clientWidth); this.markNav(); }, 60);
-    }, { passive: true });
-    const chip = this.root.querySelector('.codechip') as HTMLElement;
-    chip.addEventListener('click', (e) => { e.stopPropagation(); this.openCodePanel(chip); });
-    const more = this.root.querySelector('.more') as HTMLButtonElement, menu = this.root.querySelector('.menu')!;
-    more.addEventListener('click', () => { const o = !menu.classList.contains('open'); this.drawMenu(); menu.classList.toggle('open', o); more.setAttribute('aria-expanded', String(o)); });
+    track.addEventListener(
+      'scroll',
+      () => {
+        clearTimeout((track as HTMLDivElement & { _t?: number })._t);
+        (track as HTMLDivElement & { _t?: number })._t = window.setTimeout(() => {
+          this.cur = Math.round(track.scrollLeft / track.clientWidth);
+          this.markNav();
+        }, 60);
+      },
+      { passive: true },
+    );
+    const chip = findElement(this.root, '.codechip', HTMLButtonElement);
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.openCodePanel(chip);
+    });
+    const more = findElement(this.root, '.more', HTMLButtonElement),
+      menu = findElement(this.root, '.menu', HTMLDivElement);
+    more.addEventListener('click', () => {
+      const o = !menu.classList.contains('open');
+      this.drawMenu();
+      menu.classList.toggle('open', o);
+      more.setAttribute('aria-expanded', String(o));
+    });
 
     const idx = typeof keep === 'string' ? this.slides.findIndex((s) => s.memberId === keep) : keep;
     this.cur = Math.max(0, Math.min(this.slides.length - 1, idx < 0 ? 0 : idx));
@@ -185,24 +276,28 @@ export class Room {
   }
 
   private keys = (e: KeyboardEvent) => {
-    if ((e.target as HTMLElement).matches?.('input,textarea')) return;
+    if (e.target instanceof Element && e.target.matches('input,textarea')) return;
     if (e.key === 'ArrowRight') this.go(this.cur + 1);
     if (e.key === 'ArrowLeft') this.go(this.cur - 1);
   };
 
   private fit = () => {
-    const nav = (this.root.querySelector('nav') as HTMLElement)?.offsetHeight ?? 46;
-    const top = (this.root.querySelector('.topbar') as HTMLElement)?.offsetHeight ?? 44;
-    const W = innerWidth, H = innerHeight - nav - top, pad = Math.min(10, W * 0.02);
+    const nav = this.root.querySelector<HTMLElement>('nav')?.offsetHeight ?? 46;
+    const top = this.root.querySelector<HTMLElement>('.topbar')?.offsetHeight ?? 44;
+    const W = innerWidth,
+      H = innerHeight - nav - top,
+      pad = Math.min(10, W * 0.02);
     let s = Math.min((W - 2 * pad) / 374.17, (H - 2 * pad) / 793.7);
     if (s < 0.8) s = Math.min((W - 2 * pad) / 374.17, 1.6);
     const r = document.documentElement.style;
-    r.setProperty('--s', s.toFixed(4)); r.setProperty('--pad', pad + 'px'); r.setProperty('--top', top + 'px');
+    r.setProperty('--s', s.toFixed(4));
+    r.setProperty('--pad', `${pad}px`);
+    r.setProperty('--top', `${top}px`);
     this.go(this.cur, false);
   };
 
   private go(i: number, smooth = true) {
-    const track = this.root.querySelector('.track') as HTMLElement | null;
+    const track = this.root.querySelector<HTMLElement>('.track');
     if (!track) return;
     this.cur = Math.max(0, Math.min(this.slides.length - 1, i));
     track.scrollTo({ left: this.cur * track.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
@@ -212,11 +307,15 @@ export class Room {
   private drawNav() {
     const dots = this.root.querySelector('.dots');
     if (!dots) return;
-    dots.innerHTML = this.slides.map((s, i) => {
-      const m = s.memberId ? this.state.members.find((x) => x.id === s.memberId) : undefined;
-      return `<button type="button" data-i="${i}" class="${m ? 'who' + (m.online ? '' : ' off') : ''}" title="${esc(m?.name ?? s.label)}">${esc(s.label)}</button>`;
-    }).join('');
-    dots.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => this.go(Number(b.dataset.i))));
+    dots.innerHTML = this.slides
+      .map((s, i) => {
+        const m = s.memberId ? this.state.members.find((x) => x.id === s.memberId) : undefined;
+        return `<button type="button" data-i="${i}" class="${m ? 'who' + (m.online ? '' : ' off') : ''}" title="${esc(m?.name ?? s.label)}">${esc(s.label)}</button>`;
+      })
+      .join('');
+    dots
+      .querySelectorAll<HTMLButtonElement>('button')
+      .forEach((b) => b.addEventListener('click', () => this.go(Number(b.dataset.i))));
     this.markNav();
   }
   private markNav() {
@@ -229,21 +328,38 @@ export class Room {
   /** A button for an Action; confirm actions ask for a second tap. `done` runs after the action. */
   private actionButton(a: Action, done: () => void) {
     const b = document.createElement('button');
-    b.type = 'button'; b.textContent = a.label;
+    b.type = 'button';
+    b.textContent = a.label;
     b.addEventListener('click', () => {
-      if (a.confirm && !b.classList.contains('warn')) { b.classList.add('warn'); b.textContent = t().tapAgain; return; }
-      done(); a.run();
+      if (a.confirm && !b.classList.contains('warn')) {
+        b.classList.add('warn');
+        b.textContent = t().tapAgain;
+        return;
+      }
+      done();
+      a.run();
     });
     return b;
   }
 
   // ---------- presence ----------
   private drawAvatars() {
-    const L = t(), box = this.root.querySelector('.avatars');
+    const L = t(),
+      box = this.root.querySelector('.avatars');
     if (!box) return;
     const list = [...this.state.members].sort((a, b) => Number(b.online) - Number(a.online));
-    box.innerHTML = list.map((m) => `<button type="button" class="av${m.online ? '' : ' off'}${m.role === 'gm' ? ' gm' : ''}${m.id === this.state.me?.id ? ' me' : ''}" data-id="${esc(m.id)}" aria-label="${esc(m.name)} (${m.role === 'gm' ? L.gm : L.player}, ${m.online ? L.online : L.offlineNow})">${esc(initials(m.name))}</button>`).join('');
-    box.querySelectorAll<HTMLButtonElement>('.av').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); this.openPop(b); }));
+    box.innerHTML = list
+      .map(
+        (m) =>
+          `<button type="button" class="av${m.online ? '' : ' off'}${m.role === 'gm' ? ' gm' : ''}${m.id === this.state.me?.id ? ' me' : ''}" data-id="${esc(m.id)}" aria-label="${esc(m.name)} (${m.role === 'gm' ? L.gm : L.player}, ${m.online ? L.online : L.offlineNow})">${esc(initials(m.name))}</button>`,
+      )
+      .join('');
+    box.querySelectorAll<HTMLButtonElement>('.av').forEach((b) =>
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openPop(b);
+      }),
+    );
   }
 
   /** The shared popover, below `anchor`; `fill` builds its content. A tap outside closes it. */
@@ -251,17 +367,25 @@ export class Room {
   private showPop(anchor: HTMLElement, cls: string, fill: (pop: HTMLElement, close: () => void) => void) {
     const pop = this.root.querySelector('.pop') as HTMLElement;
     if (this.popClose) removeEventListener('click', this.popClose, true);
-    const close = () => { pop.hidden = true; if (this.popClose) removeEventListener('click', this.popClose, true); this.popClose = undefined; };
+    const close = () => {
+      pop.hidden = true;
+      if (this.popClose) removeEventListener('click', this.popClose, true);
+      this.popClose = undefined;
+    };
     pop.className = 'pop ' + cls;
     delete pop.dataset.member;
-    pop.removeAttribute('role'); pop.removeAttribute('aria-label');
+    pop.removeAttribute('role');
+    pop.removeAttribute('aria-label');
     pop.innerHTML = '';
     fill(pop, close);
     pop.hidden = false;
-    const r = anchor.getBoundingClientRect(), w = pop.offsetWidth;
-    pop.style.top = r.bottom + 6 + 'px';
-    pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left - 10)) + 'px';
-    this.popClose = (e: Event) => { if (!pop.contains(e.target as Node)) close(); };
+    const r = anchor.getBoundingClientRect(),
+      w = pop.offsetWidth;
+    pop.style.top = `${r.bottom + 6}px`;
+    pop.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left - 10))}px`;
+    this.popClose = (e: Event) => {
+      if (!pop.contains(e.target as Node)) close();
+    };
     setTimeout(() => this.popClose && addEventListener('click', this.popClose, true));
   }
 
@@ -279,7 +403,8 @@ export class Room {
 
   private fillMemberText(pop: HTMLElement, m: Member) {
     const L = t();
-    (pop.querySelector('.mhead') as HTMLElement).innerHTML = `<b>${esc(m.name)}</b>${m.id === this.state.me?.id ? ` (${L.you})` : ''}<br><small>${m.role === 'gm' ? L.gm : L.player} · ${m.online ? L.online : L.offlineNow}</small>`;
+    (pop.querySelector('.mhead') as HTMLElement).innerHTML =
+      `<b>${esc(m.name)}</b>${m.id === this.state.me?.id ? ` (${L.you})` : ''}<br><small>${m.role === 'gm' ? L.gm : L.player} · ${m.online ? L.online : L.offlineNow}</small>`;
     const info = pop.querySelector('.minfo') as HTMLElement;
     info.innerHTML = this.view.memberInfo?.(m) ?? '';
     info.hidden = !info.innerHTML;
@@ -290,39 +415,70 @@ export class Room {
    * so a pending "tap again" is not lost; a member who left the room closes the card.
    */
   private refreshPop() {
-    const pop = this.root.querySelector('.pop') as HTMLElement | null;
+    const pop = this.root.querySelector<HTMLElement>('.pop');
     if (!pop || pop.hidden || !pop.dataset.member) return;
     const m = this.state.members.find((x) => x.id === pop.dataset.member);
-    if (!m) { pop.hidden = true; return; }
+    if (!m) {
+      pop.hidden = true;
+      return;
+    }
     this.fillMemberText(pop, m);
   }
 
   /** Room code panel: a QR code linking to the room, the code, and Share. */
   private openCodePanel(anchor: HTMLElement) {
-    const L = t(), url = roomUrl(this.code);
+    const L = t(),
+      url = roomUrl(this.code);
     this.showPop(anchor, 'codepop', (pop, close) => {
       pop.setAttribute('role', 'dialog');
       pop.setAttribute('aria-label', L.roomQr);
       pop.innerHTML = `${qrSvg(url, `${L.roomQr}: ${url}`)}<p class="pcode">${esc(this.code)}</p><small>${L.scanToJoin}</small>`;
-      pop.append(this.actionButton({ label: L.share, run: () => this.share(url, `${L.code} ${this.code}`, `${L.copied}: ${this.code}`) }, close));
+      pop.append(
+        this.actionButton(
+          { label: L.share, run: () => void this.share(url, `${L.code} ${this.code}`, `${L.copied}: ${this.code}`) },
+          close,
+        ),
+      );
     });
   }
 
   // ---------- menu ----------
   private drawMenu() {
-    const L = t(), menu = this.root.querySelector('.menu') as HTMLElement;
+    const L = t(),
+      menu = this.root.querySelector<HTMLElement>('.menu');
     if (!menu) return;
     const close = () => menu.classList.remove('open');
     menu.innerHTML = `<p>${this.view.menuNote?.() ?? ''}</p>${langSwitch()}`;
-    menu.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang as Lang)));
+    menu
+      .querySelectorAll<HTMLButtonElement>('[data-lang]')
+      .forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang as Lang)));
     const items: Action[] = [
-      { label: `${L.share} · ${this.code}`, run: () => this.share(roomUrl(this.code), `${L.code} ${this.code}`, `${L.copied}: ${this.code}`) },
-      { label: L.rolls, run: () => openRollHistory(this.root.querySelector('.modal') as HTMLElement, this.state.rolls) },
+      {
+        label: `${L.share} · ${this.code}`,
+        run: () => void this.share(roomUrl(this.code), `${L.code} ${this.code}`, `${L.copied}: ${this.code}`),
+      },
+      {
+        label: L.rolls,
+        run: () => openRollHistory(this.root.querySelector('.modal') as HTMLElement, this.state.rolls),
+      },
       ...(this.view.menuItems?.() ?? []),
       { label: L.recoveryKey, run: () => this.showSavedKey() },
       { label: L.newKey, run: () => void this.askNewKey() },
-      ...(installMode() ? [{ label: `⤓ ${L.install}`, run: () => (installMode() === 'ios' ? this.toast(L.installIos) : void promptInstall()) }] : []),
-      { label: L.leave, run: () => { this.conn.send({ t: 'leave', deleteSheet: false }); this.exit(); } },
+      ...(installMode()
+        ? [
+            {
+              label: `⤓ ${L.install}`,
+              run: () => (installMode() === 'ios' ? this.toast(L.installIos) : void promptInstall()),
+            },
+          ]
+        : []),
+      {
+        label: L.leave,
+        run: () => {
+          this.conn?.send({ t: 'leave', deleteSheet: false });
+          this.exit();
+        },
+      },
       ...(this.view.leaveItems?.() ?? []),
     ];
     menu.append(...items.map((a) => this.actionButton(a, close)));
@@ -344,20 +500,28 @@ export class Room {
   private async askNewKey() {
     const L = t();
     if (!(await confirmDialog(L.newKeyWarn, L.confirm, L.cancel))) return;
-    if (!this.conn.send({ t: 'renewKey' })) this.toast(L.offline);
+    if (!this.conn?.send({ t: 'renewKey' })) this.toast(L.offline);
   }
 
   private async share(url: string, text: string, copied: string) {
     try {
-      if (navigator.share) { await navigator.share({ title: 'Pocket Shot', text, url }); return; }
-      await navigator.clipboard.writeText(url); this.toast(copied);
-    } catch { /* user cancelled */ }
+      // not every browser can share (desktop Firefox); those copy the link instead
+      if (typeof navigator.share === 'function') {
+        await navigator.share({ title: 'Pocket Shot', text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      this.toast(copied);
+    } catch {
+      /* user cancelled */
+    }
   }
 
   private toast(msg: string) {
-    const el = this.root.querySelector('.toast') as HTMLElement;
+    const el = this.root.querySelector<HTMLElement>('.toast');
     if (!el) return;
-    el.textContent = msg; el.classList.add('show');
+    el.textContent = msg;
+    el.classList.add('show');
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => el.classList.remove('show'), 3500);
   }

@@ -26,8 +26,9 @@ The refined prompt, accepted ADRs, the `.feature` files of the feature, and the 
    - no speculative generality: build what the specs ask, nothing more.
 4. **Plan the changes**: new and changed files, functions and types, protocol messages, database changes and
    migration, config. For each, one line on why.
-5. **Plan the tests**: which scenarios get automated tests (server behaviour, pure functions) and which are
-   checked by hand in the browser.
+5. **Plan the tests**: for each scenario, the cheapest layer that proves it: unit (`test/unit/`), integration
+   (`test/integration/`, the real server) or UI (`e2e/`, Playwright). List what is still checked only by hand,
+   and why.
 
 ## Output
 `.specs/diagrams/<feature>.md` with:

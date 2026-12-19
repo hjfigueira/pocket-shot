@@ -2,12 +2,25 @@ import { WebSocket, WebSocketServer } from 'ws';
 import type { IncomingMessage } from 'node:http';
 import { Store, type MemberRow } from './store.js';
 import { config } from './config.js';
-import { normalizeSheet, emptySheet } from '../../shared/sheet.js';
+import { normalizeSheet, emptySheet, type Sheet } from '../../shared/sheet.js';
 import { RateLimiter } from './limiter.js';
 import { rollTest, type D6, cryptoD6 } from '../../shared/dice.js';
-import { isRoomCode, normalizeCode, type AccessInfo, type ClientMsg, type ErrorCode, type Member, type ServerMsg } from '../../shared/protocol.js';
+import {
+  isRoomCode,
+  normalizeCode,
+  type AccessInfo,
+  type ErrorCode,
+  type Member,
+  type ServerMsg,
+} from '../../shared/protocol.js';
 
-interface Conn { ws: WebSocket; ip: string; member?: MemberRow; alive: boolean; budget: number }
+interface Conn {
+  ws: WebSocket;
+  ip: string;
+  member?: MemberRow;
+  alive: boolean;
+  budget: number;
+}
 
 /** Messages a connection may send per second before it is told to slow down… */
 const BUDGET = 40;
@@ -18,6 +31,24 @@ const MAX_BUFFERED = 1 << 20;
 
 const cleanName = (s: unknown) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, 40) : '');
 const isToken = (s: unknown): s is string => typeof s === 'string' && s.length > 0 && s.length <= 100;
+
+/**
+ * A client message as it arrives. It should be a `ClientMsg` (shared/protocol.ts), but anyone can send anything,
+ * so every field is read as unknown and checked before use.
+ */
+type IncomingMsg = Record<string, unknown>;
+const isIncomingMsg = (v: unknown): v is IncomingMsg => typeof v === 'object' && v !== null;
+
+/** Text from a message field (a room code or member id). Anything but a string or number is malformed and becomes ''. */
+const fieldText = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+
+/** The two different attributes (0-7) a roll asks for, or undefined if the request is malformed. */
+function rollAttrs(raw: unknown): [number, number] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const [a, b] = raw.map(Number);
+  const isAttr = (x: number | undefined): x is number => x !== undefined && Number.isInteger(x) && x >= 0 && x < 8;
+  return isAttr(a) && isAttr(b) && a !== b ? [a, b] : undefined;
+}
 
 /** Keeps track of who is connected to which room and relays sheet changes, presence and rolls. */
 export class Hub {
@@ -32,26 +63,43 @@ export class Hub {
   private failedJoins = new RateLimiter(20, 10 * 60_000);
   readonly wss: WebSocketServer;
 
-  constructor(private store: Store, private d6: D6 = cryptoD6) {
+  constructor(
+    private store: Store,
+    private d6: D6 = cryptoD6,
+  ) {
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
     this.wss.on('connection', (ws: WebSocket, _req: IncomingMessage, ip: string) => this.onConnection(ws, ip));
     const beat = setInterval(() => {
       for (const ws of this.wss.clients) {
         const c = (ws as WebSocket & { conn?: Conn }).conn;
-        if (c && !c.alive) { ws.terminate(); continue; }
+        if (c && !c.alive) {
+          ws.terminate();
+          continue;
+        }
         if (c) c.alive = false;
         ws.ping();
       }
     }, 30_000);
     beat.unref();
     const refill = setInterval(() => {
-      for (const ws of this.wss.clients) { const c = (ws as WebSocket & { conn?: Conn }).conn; if (c) c.budget = BUDGET; }
+      for (const ws of this.wss.clients) {
+        const c = (ws as WebSocket & { conn?: Conn }).conn;
+        if (c) c.budget = BUDGET;
+      }
     }, 1_000);
     refill.unref();
   }
 
-  handleUpgrade(req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer, ip = req.socket.remoteAddress ?? '?') {
-    if ((this.perIp.get(ip) ?? 0) >= config.maxConnectionsPerIp && !this.dropOldestIdle(ip)) { socket.end('HTTP/1.1 429 Too Many Requests\r\n\r\n'); return; }
+  handleUpgrade(
+    req: IncomingMessage,
+    socket: import('node:stream').Duplex,
+    head: Buffer,
+    ip = req.socket.remoteAddress ?? '?',
+  ) {
+    if ((this.perIp.get(ip) ?? 0) >= config.maxConnectionsPerIp && !this.dropOldestIdle(ip)) {
+      socket.end('HTTP/1.1 429 Too Many Requests\r\n\r\n');
+      return;
+    }
     this.wss.handleUpgrade(req, socket, head, (ws) => this.wss.emit('connection', ws, req, ip));
   }
 
@@ -62,7 +110,10 @@ export class Hub {
   private dropOldestIdle(ip: string): boolean {
     for (const ws of this.wss.clients) {
       const c = (ws as WebSocket & { conn?: Conn }).conn;
-      if (c && c.ip === ip && !c.member && ws.readyState === WebSocket.OPEN) { ws.terminate(); return true; }
+      if (c && c.ip === ip && !c.member && ws.readyState === WebSocket.OPEN) {
+        ws.terminate();
+        return true;
+      }
     }
     return false;
   }
@@ -76,34 +127,63 @@ export class Hub {
     ws.on('pong', () => (c.alive = true));
     ws.on('message', (raw) => {
       if (--c.budget < 0) {
-        if (c.budget < -OVERDRAFT) return ws.terminate();
+        if (c.budget < -OVERDRAFT) {
+          ws.terminate();
+          return;
+        }
         if (c.budget === -1) this.send(c, { t: 'error', code: 'rate_limited' });
         return;
       }
-      let msg: ClientMsg;
-      try { msg = JSON.parse(String(raw)); } catch { return this.send(c, { t: 'error', code: 'bad_request' }); }
-      try { this.onMessage(c, msg); } catch (e) { console.error('message failed', e); this.send(c, { t: 'error', code: 'bad_request' }); }
+      // ws delivers each message as one Buffer (binaryType 'nodebuffer'); anything else cannot be parsed
+      const text = Buffer.isBuffer(raw) ? raw.toString() : '';
+      let msg: unknown;
+      try {
+        msg = JSON.parse(text);
+      } catch {
+        this.send(c, { t: 'error', code: 'bad_request' });
+        return;
+      }
+      try {
+        this.onMessage(c, msg);
+      } catch (e) {
+        console.error('message failed', e);
+        this.send(c, { t: 'error', code: 'bad_request' });
+      }
     });
     ws.on('close', () => {
       this.detach(c);
       const n = (this.perIp.get(ip) ?? 1) - 1;
-      if (n > 0) this.perIp.set(ip, n); else this.perIp.delete(ip);
+      if (n > 0) this.perIp.set(ip, n);
+      else this.perIp.delete(ip);
     });
   }
 
   private send(c: Conn, m: ServerMsg) {
     if (c.ws.readyState !== WebSocket.OPEN) return;
-    if (c.ws.bufferedAmount > MAX_BUFFERED) { c.ws.terminate(); return; } // a reader this slow would buffer without limit
+    if (c.ws.bufferedAmount > MAX_BUFFERED) {
+      c.ws.terminate();
+      return;
+    } // a reader this slow would buffer without limit
     c.ws.send(JSON.stringify(m));
   }
-  private err(c: Conn, code: ErrorCode) { this.send(c, { t: 'error', code }); }
+  private err(c: Conn, code: ErrorCode) {
+    this.send(c, { t: 'error', code });
+  }
 
-  private conns(code: string) { return this.rooms.get(code) ?? new Set<Conn>(); }
+  private conns(code: string) {
+    return this.rooms.get(code) ?? new Set<Conn>();
+  }
 
   private members(code: string): Member[] {
     const online = new Set([...this.conns(code)].map((c) => c.member?.id));
     const creator = this.store.creatorOf(code);
-    return this.store.listMembers(code).map((m) => ({ id: m.id, name: m.name, role: m.role, online: online.has(m.id), ...(m.id === creator ? { creator: true as const } : {}) }));
+    return this.store.listMembers(code).map((m) => ({
+      id: m.id,
+      name: m.name,
+      role: m.role,
+      online: online.has(m.id),
+      ...(m.id === creator ? { creator: true as const } : {}),
+    }));
   }
 
   private broadcast(code: string, m: ServerMsg, filter: (c: Conn) => boolean = () => true) {
@@ -119,10 +199,16 @@ export class Hub {
   /** Key date, last online, open connections and revoked state of each player character. Narrators only (privacy). */
   private access(code: string) {
     const connections = new Map<string, number>();
-    for (const c of this.conns(code)) if (c.member) connections.set(c.member.id, (connections.get(c.member.id) ?? 0) + 1);
+    for (const c of this.conns(code))
+      if (c.member) connections.set(c.member.id, (connections.get(c.member.id) ?? 0) + 1);
     const members: Record<string, AccessInfo> = {};
     for (const row of this.store.accessInfo(code)) {
-      members[row.id] = { keyCreatedAt: row.keyCreatedAt, lastSeenAt: row.lastSeenAt, connections: connections.get(row.id) ?? 0, revoked: row.revoked };
+      members[row.id] = {
+        keyCreatedAt: row.keyCreatedAt,
+        lastSeenAt: row.lastSeenAt,
+        connections: connections.get(row.id) ?? 0,
+        revoked: row.revoked,
+      };
     }
     this.broadcast(code, { t: 'access', members }, (c) => c.member?.role === 'gm');
   }
@@ -155,36 +241,77 @@ export class Hub {
     this.presence(m.room_code);
   }
 
-  private onMessage(c: Conn, msg: ClientMsg) {
-    if (!msg || typeof msg !== 'object') return this.err(c, 'bad_request');
-    if (msg.t === 'ping') return this.send(c, { t: 'pong' });
-    if (msg.t === 'join') return this.join(c, msg);
-    if (msg.t === 'identify') return this.identify(c, msg);
+  private onMessage(c: Conn, msg: unknown) {
+    if (!isIncomingMsg(msg)) {
+      this.err(c, 'bad_request');
+      return;
+    }
+    if (msg.t === 'ping') {
+      this.send(c, { t: 'pong' });
+      return;
+    }
+    if (msg.t === 'join') {
+      this.join(c, msg);
+      return;
+    }
+    if (msg.t === 'identify') {
+      this.identify(c, msg);
+      return;
+    }
     const me = c.member;
-    if (!me) return this.err(c, 'not_joined');
-    if (!this.store.getMember(me.id)) { this.send(c, { t: 'kicked' }); c.ws.close(); return; }
+    if (!me) {
+      this.err(c, 'not_joined');
+      return;
+    }
+    if (!this.store.getMember(me.id)) {
+      this.send(c, { t: 'kicked' });
+      c.ws.close();
+      return;
+    }
 
     switch (msg.t) {
       case 'sheet': {
-        if (me.role !== 'player') return this.err(c, 'forbidden');
+        if (me.role !== 'player') {
+          this.err(c, 'forbidden');
+          return;
+        }
         const sheet = normalizeSheet(msg.sheet);
         this.store.saveSheet(me.id, sheet);
         // the narrators see every sheet; the player's other devices get it too
-        this.broadcast(me.room_code, { t: 'sheet', memberId: me.id, sheet }, (o) => o !== c && (o.member?.role === 'gm' || o.member?.id === me.id));
+        this.broadcast(
+          me.room_code,
+          { t: 'sheet', memberId: me.id, sheet },
+          (o) => o !== c && (o.member?.role === 'gm' || o.member?.id === me.id),
+        );
         return;
       }
       case 'roll': {
-        if (me.role !== 'player') return this.err(c, 'forbidden');
-        const [a, b] = Array.isArray(msg.attrs) ? msg.attrs.map(Number) : [];
-        if (![a, b].every((x) => Number.isInteger(x) && x >= 0 && x < 8) || a === b) return this.err(c, 'bad_request');
+        if (me.role !== 'player') {
+          this.err(c, 'forbidden');
+          return;
+        }
+        const attrs = rollAttrs(msg.attrs);
+        if (!attrs) {
+          this.err(c, 'bad_request');
+          return;
+        }
         const sheet = this.store.getSheet(me.id) ?? emptySheet();
-        const roll = this.store.addRoll(me.room_code, me.id, me.name, rollTest(sheet, a, b, this.d6), config.rollHistory);
+        const roll = this.store.addRoll(
+          me.room_code,
+          me.id,
+          me.name,
+          rollTest(sheet, attrs[0], attrs[1], this.d6),
+          config.rollHistory,
+        );
         this.broadcast(me.room_code, { t: 'roll', roll });
         return;
       }
       case 'rename': {
         const name = cleanName(msg.name);
-        if (!name) return this.err(c, 'bad_request');
+        if (!name) {
+          this.err(c, 'bad_request');
+          return;
+        }
         this.store.renameMember(me.id, name);
         me.name = name;
         for (const o of this.conns(me.room_code)) if (o.member?.id === me.id) o.member.name = name;
@@ -203,15 +330,25 @@ export class Hub {
         return;
       }
       case 'kick': {
-        if (me.role !== 'gm') return this.err(c, 'forbidden');
-        const target = this.store.getMember(String(msg.memberId));
+        if (me.role !== 'gm') {
+          this.err(c, 'forbidden');
+          return;
+        }
+        const target = this.store.getMember(fieldText(msg.memberId));
         // a narrator may remove players and other narrators (so abandoned narrator entries can be cleared), never themselves
-        if (!target || target.room_code !== me.room_code || target.id === me.id) return this.err(c, 'bad_request');
+        if (!target || target.room_code !== me.room_code || target.id === me.id) {
+          this.err(c, 'bad_request');
+          return;
+        }
         // the room's creator cannot be removed, so a hostile narrator cannot take the room over (ADR 0006)
-        if (target.role === 'gm' && target.id === this.store.creatorOf(me.room_code)) return this.err(c, 'forbidden');
+        if (target.role === 'gm' && target.id === this.store.creatorOf(me.room_code)) {
+          this.err(c, 'forbidden');
+          return;
+        }
         this.store.removeMember(target.id);
         this.dropMember(me.room_code, target.id, { t: 'kicked' });
-        if (target.role === 'player') this.broadcast(me.room_code, { t: 'sheetRemoved', memberId: target.id }, (o) => o.member?.role === 'gm');
+        if (target.role === 'player')
+          this.broadcast(me.room_code, { t: 'sheetRemoved', memberId: target.id }, (o) => o.member?.role === 'gm');
         // a removed narrator must not come back with a narrator link made earlier; the new key goes to nobody
         if (target.role === 'gm') this.store.rotateGmKey(me.room_code);
         this.presence(me.room_code);
@@ -225,9 +362,15 @@ export class Hub {
         return;
       }
       case 'issueKey': {
-        if (me.role !== 'gm') return this.err(c, 'forbidden');
+        if (me.role !== 'gm') {
+          this.err(c, 'forbidden');
+          return;
+        }
         const target = this.playerOfRoom(me, msg.memberId);
-        if (!target) return this.err(c, 'bad_request');
+        if (!target) {
+          this.err(c, 'bad_request');
+          return;
+        }
         const token = this.store.replaceKey(target.id);
         // only the narrator who asked sees the key; the server keeps just its hash
         this.send(c, { t: 'newKey', memberId: target.id, token, keyCreatedAt: this.store.keyCreatedAt(target.id) });
@@ -236,37 +379,59 @@ export class Hub {
         return;
       }
       case 'revokeKey': {
-        if (me.role !== 'gm') return this.err(c, 'forbidden');
+        if (me.role !== 'gm') {
+          this.err(c, 'forbidden');
+          return;
+        }
         const target = this.playerOfRoom(me, msg.memberId);
-        if (!target) return this.err(c, 'bad_request');
+        if (!target) {
+          this.err(c, 'bad_request');
+          return;
+        }
         this.store.revokeKey(target.id);
         this.dropMember(me.room_code, target.id, { t: 'error', code: 'key_invalid' });
         this.presence(me.room_code);
         return;
       }
       case 'gmInvite': {
-        if (me.role !== 'gm') return this.err(c, 'forbidden');
-        return this.send(c, { t: 'gmInvite', key: this.store.rotateGmKey(me.room_code) });
+        if (me.role !== 'gm') {
+          this.err(c, 'forbidden');
+          return;
+        }
+        this.send(c, { t: 'gmInvite', key: this.store.rotateGmKey(me.room_code) });
+        return;
       }
-      default:
-        return this.err(c, 'bad_request');
+      default: {
+        this.err(c, 'bad_request');
+        return;
+      }
     }
   }
 
-  private join(c: Conn, msg: Extract<ClientMsg, { t: 'join' }>) {
+  private join(c: Conn, msg: IncomingMsg) {
     if (c.member) this.detach(c);
-    const code = normalizeCode(String(msg.code ?? ''));
+    const code = normalizeCode(fieldText(msg.code));
     const role = msg.role === 'gm' ? 'gm' : msg.role === 'player' ? 'player' : null;
     const name = cleanName(msg.name);
-    if (!isRoomCode(code) || !role || !name) return this.err(c, 'bad_request');
+    if (!isRoomCode(code) || !role || !name) {
+      this.err(c, 'bad_request');
+      return;
+    }
 
     let member: MemberRow | undefined;
-    let token = '';
+    let token: string;
     if (msg.token !== undefined) {
       // a key that no longer works (or belongs to the other role) never turns into a new member: the device must ask for one
-      member = isToken(msg.token) ? this.store.findMemberByToken(code, msg.token) : undefined;
-      if (!member || member.role !== role) return this.tokenMiss(c, code);
-      token = msg.token as string;
+      if (!isToken(msg.token)) {
+        this.tokenMiss(c, code);
+        return;
+      }
+      member = this.store.findMemberByToken(code, msg.token);
+      if (!member || member.role !== role) {
+        this.tokenMiss(c, code);
+        return;
+      }
+      token = msg.token;
       // the creator's key is the exception: a copy must not take the room for good (ADR 0005 addendum, S7)
       if (msg.recover === true && member.id !== this.store.creatorOf(code)) {
         // a recovery link works once: this device gets a new key and the character's other connections leave (ADR 0005).
@@ -274,41 +439,90 @@ export class Hub {
         token = this.store.replaceKey(member.id);
         this.dropMember(code, member.id, { t: 'error', code: 'key_invalid' });
       }
-      if (member.name !== name) { this.store.renameMember(member.id, name); member.name = name; }
+      if (member.name !== name) {
+        this.store.renameMember(member.id, name);
+        member.name = name;
+      }
     } else {
-      if (!this.joins.hit(c.ip)) return this.err(c, 'rate_limited');
+      if (!this.joins.hit(c.ip)) {
+        this.err(c, 'rate_limited');
+        return;
+      }
       // without a key, a blocked IP learns nothing, not even whether the room exists
-      if (this.failedJoins.blocked(c.ip)) return this.err(c, 'rate_limited');
-      if (!this.store.roomExists(code)) { this.failedJoins.hit(c.ip); return this.err(c, 'room_not_found'); }
+      if (this.failedJoins.blocked(c.ip)) {
+        this.err(c, 'rate_limited');
+        return;
+      }
+      if (!this.store.roomExists(code)) {
+        this.failedJoins.hit(c.ip);
+        this.err(c, 'room_not_found');
+        return;
+      }
       // a new narrator needs the room's narrator key; existing narrators come back with their token
-      if (role === 'gm' && !this.store.gmKeyValid(code, msg.gmKey)) { this.failedJoins.hit(c.ip); return this.err(c, 'narrator_key'); }
+      if (role === 'gm' && !this.store.gmKeyValid(code, msg.gmKey)) {
+        this.failedJoins.hit(c.ip);
+        this.err(c, 'narrator_key');
+        return;
+      }
       const max = role === 'player' ? config.maxPlayersPerRoom : config.maxNarratorsPerRoom;
-      if (this.store.countMembers(code, role) >= max) return this.err(c, 'room_full');
+      if (this.store.countMembers(code, role) >= max) {
+        this.err(c, 'room_full');
+        return;
+      }
       ({ member, token } = this.store.addMember(code, name, role));
       if (role === 'gm') this.store.claimCreator(code, member.id);
     }
     this.store.touchRoom(code);
     this.store.seen(member.id);
 
-    if (role === 'player' && !this.store.getSheet(member.id)) this.store.saveSheet(member.id, normalizeSheet(msg.sheet ?? emptySheet()));
+    const playerSheet = role === 'player' ? this.storedSheet(member.id, msg.sheet) : undefined;
 
     c.member = member;
-    if (!this.rooms.has(code)) this.rooms.set(code, new Set());
-    this.rooms.get(code)!.add(c);
+    let conns = this.rooms.get(code);
+    if (!conns) {
+      conns = new Set();
+      this.rooms.set(code, conns);
+    }
+    conns.add(c);
 
-    const sheets = role === 'gm' ? this.store.playerSheets(code) : { [member.id]: this.store.getSheet(member.id)! };
+    const sheets = playerSheet ? { [member.id]: playerSheet } : this.store.playerSheets(code);
     const you = { id: member.id, name: member.name, role: member.role, online: true };
-    this.send(c, { t: 'joined', code, you, token, keyCreatedAt: this.store.keyCreatedAt(member.id), members: this.members(code), sheets, rolls: this.store.recentRolls(code, 20) });
+    this.send(c, {
+      t: 'joined',
+      code,
+      you,
+      token,
+      keyCreatedAt: this.store.keyCreatedAt(member.id),
+      members: this.members(code),
+      sheets,
+      rolls: this.store.recentRolls(code, 20),
+    });
     this.presence(code);
-    if (role === 'player') this.broadcast(code, { t: 'sheet', memberId: member.id, sheet: sheets[member.id] }, (o) => o.member?.role === 'gm');
+    if (playerSheet)
+      this.broadcast(code, { t: 'sheet', memberId: member.id, sheet: playerSheet }, (o) => o.member?.role === 'gm');
+  }
+
+  /** The player's stored sheet. On the first join the sheet the device brought (or an empty one) is stored first. */
+  private storedSheet(memberId: string, brought: unknown): Sheet {
+    const stored = this.store.getSheet(memberId);
+    if (stored) return stored;
+    const sheet = normalizeSheet(brought ?? emptySheet());
+    this.store.saveSheet(memberId, sheet);
+    return sheet;
   }
 
   /** Tells who a recovery key belongs to, without joining, so the device can pick the role and ask before switching. */
-  private identify(c: Conn, msg: Extract<ClientMsg, { t: 'identify' }>) {
-    const code = normalizeCode(String(msg.code ?? ''));
-    if (!isRoomCode(code) || !isToken(msg.token)) return this.err(c, 'bad_request');
+  private identify(c: Conn, msg: IncomingMsg) {
+    const code = normalizeCode(fieldText(msg.code));
+    if (!isRoomCode(code) || !isToken(msg.token)) {
+      this.err(c, 'bad_request');
+      return;
+    }
     const member = this.store.findMemberByToken(code, msg.token);
-    if (!member) return this.tokenMiss(c, code);
+    if (!member) {
+      this.tokenMiss(c, code);
+      return;
+    }
     this.send(c, { t: 'identity', code, role: member.role, memberId: member.id, name: member.name });
   }
 
@@ -318,13 +532,24 @@ export class Hub {
    * A missing room comes first: after a database reset the device should hear "room not found".
    */
   private tokenMiss(c: Conn, code: string) {
-    if (this.failedJoins.blocked(c.ip)) return this.err(c, 'rate_limited');
+    if (this.failedJoins.blocked(c.ip)) {
+      this.err(c, 'rate_limited');
+      return;
+    }
     this.failedJoins.hit(c.ip);
-    return this.err(c, this.store.roomExists(code) ? 'key_invalid' : 'room_not_found');
+    this.err(c, this.store.roomExists(code) ? 'key_invalid' : 'room_not_found');
   }
 
   /** False once shutdown started. */
-  get accepting() { return !this.closing; }
+  get accepting() {
+    return !this.closing;
+  }
 
-  close() { this.joins.stop(); this.failedJoins.stop(); this.closing = true; for (const ws of this.wss.clients) ws.terminate(); this.wss.close(); }
+  close() {
+    this.joins.stop();
+    this.failedJoins.stop();
+    this.closing = true;
+    for (const ws of this.wss.clients) ws.terminate();
+    this.wss.close();
+  }
 }

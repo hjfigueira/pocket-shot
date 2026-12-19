@@ -1,5 +1,5 @@
 import { t, formatDate } from '../i18n';
-import { esc } from './util';
+import { esc, findElement } from './util';
 import { qrSvg, recoveryUrl } from './qr';
 
 export interface KeyScreenOptions {
@@ -21,7 +21,8 @@ export interface KeyScreenOptions {
  * Returns a function that closes it.
  */
 export function openKeyScreen(o: KeyScreenOptions): () => void {
-  const L = t(), url = recoveryUrl(o.code, o.token);
+  const L = t(),
+    url = recoveryUrl(o.code, o.token);
   const el = document.createElement('div');
   el.className = 'keyscreen';
   el.setAttribute('role', 'dialog');
@@ -43,18 +44,21 @@ ${warning}
 <div class="ks-actions"><button type="button" data-a="print">${L.print}</button>${o.issued && o.onShare ? `<button type="button" data-a="share">${L.shareKey}</button>` : ''}<button type="button" class="ks-close" data-a="close">${L.close}</button></div>
 </div>`;
 
-  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') close();
+  };
   const close = () => {
     el.remove();
     document.body.classList.remove('print-key');
     removeEventListener('keydown', onKey);
   };
-  el.querySelector('[data-a=print]')!.addEventListener('click', () => window.print());
+  findElement(el, '[data-a=print]', HTMLButtonElement).addEventListener('click', () => window.print());
   el.querySelector('[data-a=share]')?.addEventListener('click', () => o.onShare?.(url));
-  el.querySelector('[data-a=close]')!.addEventListener('click', close);
+  const closeButton = findElement(el, '[data-a=close]', HTMLButtonElement);
+  closeButton.addEventListener('click', close);
   addEventListener('keydown', onKey);
   document.body.classList.add('print-key');
   document.body.append(el);
-  (el.querySelector('[data-a=close]') as HTMLElement).focus();
+  closeButton.focus();
   return close;
 }

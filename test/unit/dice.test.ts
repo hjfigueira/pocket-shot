@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { rollLucky, rollTest } from '../shared/dice.js';
-import { normalizeSheet, cnd } from '../shared/sheet.js';
+import { rollLucky, rollTest } from '../../shared/dice.js';
+import { normalizeSheet, cnd } from '../../shared/sheet.js';
 
-const seq = (...xs: number[]) => () => { const x = xs.shift(); if (x === undefined) throw new Error('out of dice'); return x; };
+const seq =
+  (...xs: number[]) =>
+  () => {
+    const x = xs.shift();
+    if (x === undefined) throw new Error('out of dice');
+    return x;
+  };
 
 describe('Lucky die', () => {
   it('explodes on 1 and keeps rolling', () => expect(rollLucky(seq(1, 1, 3))).toEqual({ dice: [1, 1, 3], hits: 5 }));
@@ -38,5 +44,6 @@ describe('sheet normalization', () => {
     expect((s.f as Record<string, string>).evil).toBeUndefined();
     expect(s.h).toBe(cnd(s));
   });
-  it('CND is half the BODY score rounded up', () => expect(cnd(normalizeSheet({ v: [0, 0, 0, 0, 3, 4, 1, 3] }))).toBe(6));
+  it('CND is half the BODY score rounded up', () =>
+    expect(cnd(normalizeSheet({ v: [0, 0, 0, 0, 3, 4, 1, 3] }))).toBe(6));
 });

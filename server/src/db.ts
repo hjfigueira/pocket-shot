@@ -45,7 +45,9 @@ export function openDb(path: string): DB {
   if (path !== ':memory:') {
     // A volume mounted at the file path (e.g. /data/pocket-shot.db) shows up as a directory, which SQLite cannot open.
     if (existsSync(path) && statSync(path).isDirectory()) {
-      throw new Error(`DB_PATH ${path} is a directory, not a database file. Mount the volume at its folder (${dirname(path)}), not at the file itself.`);
+      throw new Error(
+        `DB_PATH ${path} is a directory, not a database file. Mount the volume at its folder (${dirname(path)}), not at the file itself.`,
+      );
     }
     mkdirSync(dirname(path), { recursive: true });
   }
@@ -55,7 +57,10 @@ export function openDb(path: string): DB {
   } catch (e) {
     const code = (e as { code?: string }).code;
     if (code === 'SQLITE_CANTOPEN' || code === 'SQLITE_READONLY') {
-      throw new Error(`Cannot open the database at ${path} (${code}). The folder ${dirname(path)} must exist and be writable by this process (uid ${process.getuid?.() ?? '?'}); for a Docker volume, mount it at ${dirname(path)}.`, { cause: e });
+      throw new Error(
+        `Cannot open the database at ${path} (${code}). The folder ${dirname(path)} must exist and be writable by this process (uid ${process.getuid?.() ?? '?'}); for a Docker volume, mount it at ${dirname(path)}.`,
+        { cause: e },
+      );
     }
     throw e;
   }

@@ -8,8 +8,14 @@ import { RateLimiter } from './limiter.js';
 import { checkHealth } from './health.js';
 
 const TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2',
 };
 
@@ -55,18 +61,21 @@ export interface HttpOptions {
 export function clientIp(req: IncomingMessage, trustProxy: number): string {
   const socket = req.socket.remoteAddress ?? '?';
   if (trustProxy <= 0) return socket;
-  const hops = String(req.headers['x-forwarded-for'] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const hops = String(req.headers['x-forwarded-for'] ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
   const chain = [...hops, socket];
-  return chain[Math.max(0, chain.length - 1 - trustProxy)];
+  return chain[Math.max(0, chain.length - 1 - trustProxy)] ?? socket;
 }
 
 /** Browsers always send Origin on a WebSocket upgrade; it must be this site (or an allowed extra origin). */
-export function originAllowed(req: IncomingMessage, allowed: string[]): boolean {
+function originAllowed(req: IncomingMessage, allowed: string[]): boolean {
   const origin = req.headers.origin;
   if (!origin) return true; // not a browser (tests, CLI); browsers cannot omit it
   if (allowed.includes(origin)) return true;
   try {
-    const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim();
+    const host = (String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0] ?? '').trim();
     return new URL(origin).host === host;
   } catch {
     return false;
@@ -86,21 +95,35 @@ export function createHttpServer(store: Store, hub: Hub, staticDirIn: string, op
     try {
       path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
     } catch {
-      res.writeHead(400, SECURITY_HEADERS); return res.end('Bad request');
+      res.writeHead(400, SECURITY_HEADERS);
+      return res.end('Bad request');
     }
-    if (path.includes('\0')) { res.writeHead(400, SECURITY_HEADERS); return res.end('Bad request'); }
+    if (path.includes('\0')) {
+      res.writeHead(400, SECURITY_HEADERS);
+      return res.end('Bad request');
+    }
     path = normalize(path).replace(/^(\.\.[/\\])+/, '');
     let file = join(staticDir, path);
-    if (!file.startsWith(staticDir + sep) || !existsSync(file) || statSync(file).isDirectory()) file = join(staticDir, 'index.html'); // SPA fallback
-    if (!existsSync(file)) { res.writeHead(404, SECURITY_HEADERS); return res.end('Not found'); }
+    if (!file.startsWith(staticDir + sep) || !existsSync(file) || statSync(file).isDirectory())
+      file = join(staticDir, 'index.html'); // SPA fallback
+    if (!existsSync(file)) {
+      res.writeHead(404, SECURITY_HEADERS);
+      return res.end('Not found');
+    }
     const type = TYPES[extname(file)] ?? 'application/octet-stream';
     const immutable = /\/assets\//.test(file);
-    res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': type, 'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache' });
-    createReadStream(file).on('error', () => res.destroy()).pipe(res);
+    res.writeHead(200, {
+      ...SECURITY_HEADERS,
+      'content-type': type,
+      'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+    });
+    createReadStream(file)
+      .on('error', () => res.destroy())
+      .pipe(res);
   };
 
   const handle = (req: IncomingMessage, res: ServerResponse) => {
-    const url = (req.url ?? '/').split('?')[0];
+    const url = (req.url ?? '/').split('?')[0] ?? '/';
     // 200 with every part true when server, database and client are all up; 503 otherwise
     if ((url === '/healthz' || url === '/api/health') && (req.method === 'GET' || req.method === 'HEAD')) {
       checkHealth({ store, hub, staticDir, clientUrl })
@@ -109,13 +132,23 @@ export function createHttpServer(store: Store, hub: Hub, staticDirIn: string, op
       return;
     }
     if (url === '/api/rooms' && req.method === 'POST') {
-      if (!creations.hit(clientIp(req, trustProxy))) return json(res, 429, { error: 'rate_limited' });
+      if (!creations.hit(clientIp(req, trustProxy))) {
+        json(res, 429, { error: 'rate_limited' });
+        return;
+      }
       // the creator gets the narrator key; it is shown once and only its hash is stored
       const { code, gmKey } = store.createRoom();
-      return json(res, 201, { code, gmKey });
+      json(res, 201, { code, gmKey });
+      return;
     }
-    if (url.startsWith('/api/')) return json(res, 404, { error: 'not_found' });
-    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, SECURITY_HEADERS); return res.end(); }
+    if (url.startsWith('/api/')) {
+      json(res, 404, { error: 'not_found' });
+      return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, SECURITY_HEADERS);
+      return res.end();
+    }
     serveStatic(req, res);
   };
 
@@ -124,7 +157,8 @@ export function createHttpServer(store: Store, hub: Hub, staticDirIn: string, op
       handle(req, res);
     } catch (e) {
       console.error('request failed', e);
-      if (!res.headersSent) json(res, 500, { error: 'internal' }); else res.destroy();
+      if (!res.headersSent) json(res, 500, { error: 'internal' });
+      else res.destroy();
     }
   });
   server.on('clientError', (_e, socket) => socket.destroy());

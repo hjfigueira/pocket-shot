@@ -14,6 +14,13 @@ const VIEWS: Record<Role, RoleViewFactory> = {
 
 export type { Room };
 
-export function openRoom(root: HTMLElement, code: string, role: Role, name: string, exit: (notice?: HomeNotice) => void, opts?: EnterOpts) {
+export function openRoom(
+  root: HTMLElement,
+  code: string,
+  role: Role,
+  name: string,
+  exit: (notice?: HomeNotice) => void,
+  opts?: EnterOpts,
+) {
   return new Room(root, code, role, name, exit, VIEWS[role], opts);
 }

@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { errorText, t } from './i18n';
 import { identifyKey, type IdentifyReply } from './net';
 import { confirmDialog } from './dialog';
 import { rooms } from './store';
@@ -21,11 +21,16 @@ export async function recover(code: string, key: string, enter: Enter, home: Hom
   try {
     reply = await identifyKey(code, key);
   } catch {
-    return home(L.keyOffline);
+    home(L.keyOffline);
+    return;
   }
   if (reply.t === 'error') {
-    if (reply.code === 'key_invalid') return home({ text: L.errors.key_invalid, joinNew: { code } });
-    return home(L.errors[reply.code] ?? L.errors.bad_request);
+    if (reply.code === 'key_invalid') {
+      home({ text: L.errors.key_invalid, joinNew: { code } });
+      return;
+    }
+    home(errorText(reply.code));
+    return;
   }
 
   const { role, memberId, name } = reply;
@@ -33,7 +38,10 @@ export async function recover(code: string, key: string, enter: Enter, home: Hom
   // the same character with an older key is not "someone else": no question then
   if (current?.token && current.token !== key && current.memberId !== memberId) {
     const switchTo = await confirmDialog(L.switchAsk(current.name, name), L.switch, L.cancel);
-    if (!switchTo) return enter(code, role, current.name);
+    if (!switchTo) {
+      enter(code, role, current.name);
+      return;
+    }
   }
   rooms.save({ code, role, name, token: key, memberId, lastAt: Date.now() });
   enter(code, role, name, { recover: current?.token !== key });

@@ -6,12 +6,13 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
-import { openDb, type DB } from '../server/src/db.js';
-import { Store, hashToken } from '../server/src/store.js';
-import { config } from '../server/src/config.js';
-import { Hub } from '../server/src/hub.js';
-import { clientIp, createHttpServer } from '../server/src/http.js';
-import type { ServerMsg } from '../shared/protocol.js';
+import { openDb, type DB } from '../../server/src/db.js';
+import { Store, hashToken } from '../../server/src/store.js';
+import { config } from '../../server/src/config.js';
+import { Hub } from '../../server/src/hub.js';
+import { clientIp, createHttpServer } from '../../server/src/http.js';
+import type { Health } from '../../server/src/health.js';
+import type { ServerMsg } from '../../shared/protocol.js';
 
 let db: DB, store: Store, hub: Hub, server: ReturnType<typeof createHttpServer>, base: string, staticDir: string;
 let clock = Date.now();
@@ -25,7 +26,11 @@ async function start(dbPath = ':memory:') {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
-async function stop() { hub.close(); await new Promise((r) => server.close(r)); if (db.open) db.close(); }
+async function stop() {
+  hub.close();
+  await new Promise((r) => server.close(r));
+  if (db.open) db.close();
+}
 
 beforeEach(async () => {
   // a built client is just index.html here
@@ -33,7 +38,10 @@ beforeEach(async () => {
   writeFileSync(join(staticDir, 'index.html'), '<!doctype html><title>t</title>');
   await start();
 });
-afterEach(async () => { await stop(); rmSync(staticDir, { recursive: true, force: true }); });
+afterEach(async () => {
+  await stop();
+  rmSync(staticDir, { recursive: true, force: true });
+});
 
 /** A test client that queues every message it receives. */
 async function client() {
@@ -41,22 +49,28 @@ async function client() {
   const inbox: ServerMsg[] = [];
   const waiters: { t: ServerMsg['t']; resolve: (m: ServerMsg) => void }[] = [];
   ws.on('message', (d) => {
-    const m = JSON.parse(String(d)) as ServerMsg;
+    // ws delivers each message as one Buffer
+    const m = JSON.parse((d as Buffer).toString()) as ServerMsg;
     const i = waiters.findIndex((w) => w.t === m.t);
-    if (i >= 0) waiters.splice(i, 1)[0].resolve(m); else inbox.push(m);
+    const [waiter] = i >= 0 ? waiters.splice(i, 1) : [];
+    if (waiter) waiter.resolve(m);
+    else inbox.push(m);
   });
   await new Promise((r) => ws.once('open', r));
   /** The oldest unread message of type `t`, or the next one to arrive. */
   const next = <T extends ServerMsg['t']>(t: T): Promise<Extract<ServerMsg, { t: T }>> =>
     new Promise((resolve) => {
       const i = inbox.findIndex((m) => m.t === t);
-      if (i >= 0) resolve(inbox.splice(i, 1)[0] as never); else waiters.push({ t, resolve: resolve as (m: ServerMsg) => void });
+      if (i >= 0) resolve(inbox.splice(i, 1)[0] as never);
+      else waiters.push({ t, resolve: resolve as (m: ServerMsg) => void });
     });
   /** Waits until the socket is closed by the server. */
-  const closed = () => new Promise<void>((r) => (ws.readyState === WebSocket.CLOSED ? r() : ws.once('close', () => r())));
+  const closed = () =>
+    new Promise<void>((r) => (ws.readyState === WebSocket.CLOSED ? r() : ws.once('close', () => r())));
   return { ws, send: (m: object) => ws.send(JSON.stringify(m)), next, inbox, closed };
 }
-const newRoom = async () => (await (await fetch(`http://${base}/api/rooms`, { method: 'POST' })).json()) as { code: string; gmKey: string };
+const newRoom = async () =>
+  (await (await fetch(`http://${base}/api/rooms`, { method: 'POST' })).json()) as { code: string; gmKey: string };
 const createRoom = async () => (await newRoom()).code;
 
 describe('rooms over WebSocket', () => {
@@ -68,34 +82,50 @@ describe('rooms over WebSocket', () => {
     expect(gj.sheets).toEqual({});
 
     const p = await client();
-    p.send({ t: 'join', code, role: 'player', name: 'Ana', sheet: { f: { name: 'Tomás' }, v: [3, 3, 3, 2, 3, 3, 1, 2], t: [0, 0, 0, 0, 0, 0, 0, 0], h: 0 } });
+    p.send({
+      t: 'join',
+      code,
+      role: 'player',
+      name: 'Ana',
+      sheet: { f: { name: 'Tomás' }, v: [3, 3, 3, 2, 3, 3, 1, 2], t: [0, 0, 0, 0, 0, 0, 0, 0], h: 0 },
+    });
     const pj = await p.next('joined');
-    expect(Object.values(pj.sheets)[0].f.name).toBe('Tomás');
+    expect(Object.values(pj.sheets)[0]?.f.name).toBe('Tomás');
     expect((await gm.next('sheet')).sheet.f.name).toBe('Tomás');
 
     p.send({ t: 'sheet', sheet: { ...pj.sheets[pj.you.id], f: { name: 'Tomás 2' } } });
     expect((await gm.next('sheet')).sheet.f.name).toBe('Tomás 2');
 
     p.send({ t: 'roll', attrs: [0, 1] });
-    const r1 = await p.next('roll'), r2 = await gm.next('roll');
+    const r1 = await p.next('roll'),
+      r2 = await gm.next('roll');
     expect(r1.roll.result.total).toBe(5); // every die is a 3: 2 + 2 hits, Lucky 3 = +1
     expect(r2.roll.id).toBe(r1.roll.id);
   });
 
   it('a player cannot read other sheets, and the token brings the same member back', async () => {
     const code = await createRoom();
-    const a = await client(); a.send({ t: 'join', code, role: 'player', name: 'A' }); const aj = await a.next('joined');
-    const b = await client(); b.send({ t: 'join', code, role: 'player', name: 'B' }); const bj = await b.next('joined');
+    const a = await client();
+    a.send({ t: 'join', code, role: 'player', name: 'A' });
+    const aj = await a.next('joined');
+    const b = await client();
+    b.send({ t: 'join', code, role: 'player', name: 'B' });
+    const bj = await b.next('joined');
     expect(Object.keys(bj.sheets)).toEqual([bj.you.id]);
     a.ws.close();
-    const a2 = await client(); a2.send({ t: 'join', code, role: 'player', name: 'A', token: aj.token });
+    const a2 = await client();
+    a2.send({ t: 'join', code, role: 'player', name: 'A', token: aj.token });
     expect((await a2.next('joined')).you.id).toBe(aj.you.id);
   });
 
   it('the narrator can remove a player; a player cannot remove anyone', async () => {
     const { code, gmKey } = await newRoom();
-    const gm = await client(); gm.send({ t: 'join', code, role: 'gm', name: 'M', gmKey }); await gm.next('joined');
-    const p = await client(); p.send({ t: 'join', code, role: 'player', name: 'P' }); const pj = await p.next('joined');
+    const gm = await client();
+    gm.send({ t: 'join', code, role: 'gm', name: 'M', gmKey });
+    await gm.next('joined');
+    const p = await client();
+    p.send({ t: 'join', code, role: 'player', name: 'P' });
+    const pj = await p.next('joined');
     p.send({ t: 'kick', memberId: pj.you.id });
     expect((await p.next('error')).code).toBe('forbidden');
     gm.send({ t: 'kick', memberId: pj.you.id });
@@ -105,7 +135,8 @@ describe('rooms over WebSocket', () => {
   });
 
   it('rejects unknown rooms and full rooms', async () => {
-    const c = await client(); c.send({ t: 'join', code: 'ZZZZZZ', role: 'player', name: 'X' });
+    const c = await client();
+    c.send({ t: 'join', code: 'ZZZZZZ', role: 'player', name: 'X' });
     expect((await c.next('error')).code).toBe('room_not_found');
   });
 });
@@ -128,21 +159,28 @@ describe('cleanup', () => {
 describe('narrator access', () => {
   it('a new narrator needs the room key; the token brings a narrator back without it', async () => {
     const { code, gmKey } = await newRoom();
-    const x = await client(); x.send({ t: 'join', code, role: 'gm', name: 'X' });
+    const x = await client();
+    x.send({ t: 'join', code, role: 'gm', name: 'X' });
     expect((await x.next('error')).code).toBe('narrator_key');
-    const y = await client(); y.send({ t: 'join', code, role: 'gm', name: 'Y', gmKey: 'wrong' });
+    const y = await client();
+    y.send({ t: 'join', code, role: 'gm', name: 'Y', gmKey: 'wrong' });
     expect((await y.next('error')).code).toBe('narrator_key');
-    const gm = await client(); gm.send({ t: 'join', code, role: 'gm', name: 'M', gmKey });
+    const gm = await client();
+    gm.send({ t: 'join', code, role: 'gm', name: 'M', gmKey });
     const gj = await gm.next('joined');
     gm.ws.close();
-    const back = await client(); back.send({ t: 'join', code, role: 'gm', name: 'M', token: gj.token });
+    const back = await client();
+    back.send({ t: 'join', code, role: 'gm', name: 'M', token: gj.token });
     expect((await back.next('joined')).you.id).toBe(gj.you.id);
   });
 
   it("a player's token cannot be turned into a narrator", async () => {
     const code = await createRoom();
-    const p = await client(); p.send({ t: 'join', code, role: 'player', name: 'P' }); const pj = await p.next('joined');
-    const p2 = await client(); p2.send({ t: 'join', code, role: 'gm', name: 'P', token: pj.token });
+    const p = await client();
+    p.send({ t: 'join', code, role: 'player', name: 'P' });
+    const pj = await p.next('joined');
+    const p2 = await client();
+    p2.send({ t: 'join', code, role: 'gm', name: 'P', token: pj.token });
     expect((await p2.next('error')).code).toBe('key_invalid');
     expect(store.countMembers(code, 'gm')).toBe(0);
     expect(store.getMember(pj.you.id)?.role).toBe('player');
@@ -150,22 +188,32 @@ describe('narrator access', () => {
 
   it('a narrator invite replaces the key; only narrators can make one', async () => {
     const { code, gmKey } = await newRoom();
-    const gm = await client(); gm.send({ t: 'join', code, role: 'gm', name: 'M', gmKey }); await gm.next('joined');
-    const p = await client(); p.send({ t: 'join', code, role: 'player', name: 'P' }); await p.next('joined');
+    const gm = await client();
+    gm.send({ t: 'join', code, role: 'gm', name: 'M', gmKey });
+    await gm.next('joined');
+    const p = await client();
+    p.send({ t: 'join', code, role: 'player', name: 'P' });
+    await p.next('joined');
     p.send({ t: 'gmInvite' });
     expect((await p.next('error')).code).toBe('forbidden');
     gm.send({ t: 'gmInvite' });
     const { key } = await gm.next('gmInvite');
-    const old = await client(); old.send({ t: 'join', code, role: 'gm', name: 'O', gmKey });
+    const old = await client();
+    old.send({ t: 'join', code, role: 'gm', name: 'O', gmKey });
     expect((await old.next('error')).code).toBe('narrator_key');
-    const n2 = await client(); n2.send({ t: 'join', code, role: 'gm', name: 'N', gmKey: key });
+    const n2 = await client();
+    n2.send({ t: 'join', code, role: 'gm', name: 'N', gmKey: key });
     await n2.next('joined');
   });
 
   it('a narrator can remove another narrator, never themselves; an earlier narrator link then fails', async () => {
     const { code, gmKey } = await newRoom();
-    const a = await client(); a.send({ t: 'join', code, role: 'gm', name: 'A', gmKey }); const aj = await a.next('joined');
-    const b = await client(); b.send({ t: 'join', code, role: 'gm', name: 'B', gmKey }); const bj = await b.next('joined');
+    const a = await client();
+    a.send({ t: 'join', code, role: 'gm', name: 'A', gmKey });
+    const aj = await a.next('joined');
+    const b = await client();
+    b.send({ t: 'join', code, role: 'gm', name: 'B', gmKey });
+    const bj = await b.next('joined');
     b.send({ t: 'gmInvite' });
     const kept = (await b.next('gmInvite')).key;
     a.send({ t: 'kick', memberId: aj.you.id });
@@ -175,9 +223,11 @@ describe('narrator access', () => {
     await b.next('kicked');
     await b.closed();
     expect(store.getMember(bj.you.id)).toBeUndefined();
-    const back = await client(); back.send({ t: 'join', code, role: 'gm', name: 'B', token: bj.token });
+    const back = await client();
+    back.send({ t: 'join', code, role: 'gm', name: 'B', token: bj.token });
     expect((await back.next('error')).code).toBe('key_invalid');
-    const viaLink = await client(); viaLink.send({ t: 'join', code, role: 'gm', name: 'B', gmKey: kept });
+    const viaLink = await client();
+    viaLink.send({ t: 'join', code, role: 'gm', name: 'B', gmKey: kept });
     expect((await viaLink.next('error')).code).toBe('narrator_key');
     expect(store.countMembers(code, 'gm')).toBe(1);
   });
@@ -197,8 +247,15 @@ describe('recovery keys', () => {
     return { c, joined: await c.next('joined') };
   }
   /** Skips messages of type `t` until one matches. */
-  async function nextWhere<T extends ServerMsg['t']>(c: TestClient, t: T, ok: (m: Extract<ServerMsg, { t: T }>) => boolean) {
-    for (;;) { const m = await c.next(t); if (ok(m)) return m; }
+  async function nextWhere<T extends ServerMsg['t']>(
+    c: TestClient,
+    t: T,
+    ok: (m: Extract<ServerMsg, { t: T }>) => boolean,
+  ) {
+    for (;;) {
+      const m = await c.next(t);
+      if (ok(m)) return m;
+    }
   }
   /** Lets every message already sent to `c` arrive, then takes the unread ones and lists their types. */
   async function drain(c: TestClient) {
@@ -214,8 +271,14 @@ describe('recovery keys', () => {
   }
   async function withLimits(players: number, narrators: number, run: () => Promise<void>) {
     const before = { players: config.maxPlayersPerRoom, narrators: config.maxNarratorsPerRoom };
-    config.maxPlayersPerRoom = players; config.maxNarratorsPerRoom = narrators;
-    try { await run(); } finally { config.maxPlayersPerRoom = before.players; config.maxNarratorsPerRoom = before.narrators; }
+    config.maxPlayersPerRoom = players;
+    config.maxNarratorsPerRoom = narrators;
+    try {
+      await run();
+    } finally {
+      config.maxPlayersPerRoom = before.players;
+      config.maxNarratorsPerRoom = before.narrators;
+    }
   }
 
   it('a made-up or stale token gets key_invalid and creates no member', async () => {
@@ -238,7 +301,13 @@ describe('recovery keys', () => {
 
     const x = await client();
     x.send({ t: 'identify', code, token: ana.joined.token });
-    expect(await x.next('identity')).toEqual({ t: 'identity', code, role: 'player', memberId: ana.joined.you.id, name: 'Ana' });
+    expect(await x.next('identity')).toEqual({
+      t: 'identity',
+      code,
+      role: 'player',
+      memberId: ana.joined.you.id,
+      name: 'Ana',
+    });
     x.send({ t: 'identify', code, token: rui.joined.token });
     expect(await x.next('identity')).toMatchObject({ role: 'gm', memberId: rui.joined.you.id, name: 'Rui' });
     expect(await drain(rui.c)).not.toContain('presence');
@@ -264,10 +333,11 @@ describe('recovery keys', () => {
       x.send({ t: 'join', code, role: who.role, name: who.name, token: ana.joined.token });
       const back = await x.next('joined');
       expect(back.you).toMatchObject({ id: ana.joined.you.id, name: 'Ana' });
-      expect(back.sheets[ana.joined.you.id].f.name).toBe('Tomás');
+      expect(back.sheets[ana.joined.you.id]?.f.name).toBe('Tomás');
 
       expect(await errorOf(code, 'gm', rui.joined.token)).toBe('joined');
-      const full = await client(); full.send({ t: 'join', code, role: 'player', name: 'Bruno' });
+      const full = await client();
+      full.send({ t: 'join', code, role: 'player', name: 'Bruno' });
       expect((await full.next('error')).code).toBe('room_full');
     });
   });
@@ -315,15 +385,22 @@ describe('recovery keys', () => {
     rui.c.send({ t: 'issueKey', memberId: id });
     const issued = await rui.c.next('newKey');
     expect(issued).toMatchObject({ memberId: id, keyCreatedAt: clock });
-    for (const c of [ana.c, anaTablet.c]) { expect((await c.next('error')).code).toBe('key_invalid'); await c.closed(); }
-    const seen = await nextWhere(bia.c, 'access', (m) => m.members[id]?.keyCreatedAt > before && m.members[id].connections === 0);
+    for (const c of [ana.c, anaTablet.c]) {
+      expect((await c.next('error')).code).toBe('key_invalid');
+      await c.closed();
+    }
+    const seen = await nextWhere(
+      bia.c,
+      'access',
+      (m) => (m.members[id]?.keyCreatedAt ?? 0) > before && m.members[id]?.connections === 0,
+    );
     expect(seen.members[id]).toMatchObject({ keyCreatedAt: clock, connections: 0, revoked: false });
     expect(await drain(bia.c)).not.toContain('newKey');
 
     expect(await errorOf(code, 'player', ana.joined.token)).toBe('key_invalid');
     const back = await joinAs(code, 'player', 'Ana', { token: issued.token });
     expect(back.joined.you.id).toBe(id);
-    expect(back.joined.sheets[id].f.name).toBe('Tomás');
+    expect(back.joined.sheets[id]?.f.name).toBe('Tomás');
 
     bia.c.send({ t: 'issueKey', memberId: id });
     const second = await bia.c.next('newKey');
@@ -341,21 +418,25 @@ describe('recovery keys', () => {
       const id = ana.joined.you.id;
 
       rui.c.send({ t: 'revokeKey', memberId: id });
-      for (const c of [ana.c, anaTablet.c]) { expect((await c.next('error')).code).toBe('key_invalid'); await c.closed(); }
+      for (const c of [ana.c, anaTablet.c]) {
+        expect((await c.next('error')).code).toBe('key_invalid');
+        await c.closed();
+      }
       expect(store.getMember(id)).toBeDefined();
       expect(store.getSheet(id)?.f.name).toBe('Tomás');
-      await nextWhere(rui.c, 'access', (m) => m.members[id]?.revoked && m.members[id].connections === 0);
+      await nextWhere(rui.c, 'access', (m) => m.members[id]?.revoked === true && m.members[id].connections === 0);
       expect(await errorOf(code, 'player', ana.joined.token)).toBe('key_invalid');
 
       await joinAs(code, 'player', 'Bruno');
-      const full = await client(); full.send({ t: 'join', code, role: 'player', name: 'Caio' });
+      const full = await client();
+      full.send({ t: 'join', code, role: 'player', name: 'Caio' });
       expect((await full.next('error')).code).toBe('room_full');
 
       rui.c.send({ t: 'issueKey', memberId: id });
       const issued = await rui.c.next('newKey');
-      expect((await nextWhere(rui.c, 'access', (m) => m.members[id]?.revoked === false)).members[id].revoked).toBe(false);
+      expect((await nextWhere(rui.c, 'access', (m) => !m.members[id]?.revoked)).members[id]?.revoked).toBe(false);
       const back = await joinAs(code, 'player', 'Ana', { token: issued.token });
-      expect(back.joined.sheets[id].f.name).toBe('Tomás');
+      expect(back.joined.sheets[id]?.f.name).toBe('Tomás');
     });
   });
 
@@ -411,7 +492,7 @@ describe('recovery keys', () => {
 
     const two = await nextWhere(rui.c, 'access', (m) => m.members[id]?.connections === 2);
     expect(Object.keys(two.members).sort()).toEqual([bruno.joined.you.id, id].sort());
-    expect(two.members[id].keyCreatedAt).toBe(store.keyCreatedAt(id));
+    expect(two.members[id]?.keyCreatedAt).toBe(store.keyCreatedAt(id));
     anaTablet.c.ws.close();
     await nextWhere(rui.c, 'access', (m) => m.members[id]?.connections === 1);
     expect(await drain(bruno.c)).not.toContain('access');
@@ -447,7 +528,9 @@ describe('recovery keys', () => {
         name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('player','gm')), created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL);`);
     const joinedAt = Date.UTC(2026, 10, 2);
     old.prepare('INSERT INTO rooms VALUES (?, ?, ?)').run('ABCD2345', joinedAt, joinedAt);
-    old.prepare('INSERT INTO members VALUES (?, ?, ?, ?, ?, ?, ?)').run('bruno', 'ABCD2345', hashToken('old-token'), 'Bruno', 'player', joinedAt, joinedAt);
+    old
+      .prepare('INSERT INTO members VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('bruno', 'ABCD2345', hashToken('old-token'), 'Bruno', 'player', joinedAt, joinedAt);
     old.close();
 
     await start(file);
@@ -511,7 +594,8 @@ describe('recovery keys', () => {
       try {
         const code = await createRoom();
         const ana = await joinAs(code, 'player', 'Ana');
-        const idle1 = await client(), idle2 = await client();
+        const idle1 = await client(),
+          idle2 = await client();
         const back = await joinAs(code, 'player', 'Ana', { token: ana.joined.token });
         await idle1.closed();
         expect(idle2.ws.readyState).toBe(WebSocket.OPEN);
@@ -522,7 +606,9 @@ describe('recovery keys', () => {
         await idle2.next('joined');
         const refused = new WebSocket(`ws://${base}/ws`);
         expect(String(await new Promise<Error>((r) => refused.once('error', r)))).toMatch(/429/);
-      } finally { config.maxConnectionsPerIp = before; }
+      } finally {
+        config.maxConnectionsPerIp = before;
+      }
     });
 
     it('a wrong key gets rate_limited whether or not the room exists, for join and identify', async () => {
@@ -559,14 +645,14 @@ describe('recovery keys', () => {
       expect(tablet.joined.you.id).toBe(id);
       expect(tablet.joined.token).not.toBe(phone.joined.token);
       expect(tablet.joined.keyCreatedAt).toBe(clock);
-      expect(tablet.joined.sheets[id].f.name).toBe('Tomás');
+      expect(tablet.joined.sheets[id]?.f.name).toBe('Tomás');
       expect((await phone.c.next('error')).code).toBe('key_invalid');
       await phone.c.closed();
       expect(await drain(tablet.c)).not.toContain('error');
       expect(await errorOf(code, 'player', phone.joined.token)).toBe('key_invalid');
       const again = await joinAs(code, 'player', 'Ana', { token: tablet.joined.token });
       expect(again.joined.you.id).toBe(id);
-      expect(again.joined.sheets[id].f.name).toBe('Tomás');
+      expect(again.joined.sheets[id]?.f.name).toBe('Tomás');
     });
 
     it('a key join without the flag keeps the key and the other connections', async () => {
@@ -667,7 +753,8 @@ describe('recovery keys', () => {
       rui.c.send({ t: 'kick', memberId: bia.joined.you.id });
       await bia.c.next('kicked');
       expect(await drain(rui.c)).not.toContain('gmInvite');
-      const old = await client(); old.send({ t: 'join', code, role: 'gm', name: 'Bia', gmKey });
+      const old = await client();
+      old.send({ t: 'join', code, role: 'gm', name: 'Bia', gmKey });
       expect((await old.next('error')).code).toBe('narrator_key');
       rui.c.send({ t: 'gmInvite' });
       const { key } = await rui.c.next('gmInvite');
@@ -772,7 +859,9 @@ describe('robustness', () => {
   it('a malformed URL gets 400 and the server keeps running', async () => {
     const { request } = await import('node:http');
     const [host, port] = base.split(':');
-    const status = await new Promise<number>((r) => request({ host, port, path: '/%E0' }, (res) => r(res.statusCode!)).end());
+    const status = await new Promise<number>((r) =>
+      request({ host, port, path: '/%E0' }, (res) => r(res.statusCode ?? 0)).end(),
+    );
     expect(status).toBe(400);
     expect(await alive()).toBe(200);
   });
@@ -794,7 +883,10 @@ describe('robustness', () => {
   it('limits failed joins per IP', async () => {
     const c = await client();
     const codes: string[] = [];
-    for (let i = 0; i < 22; i++) { c.send({ t: 'join', code: 'ZZZZZZZZ', role: 'player', name: 'X' }); codes.push((await c.next('error')).code); }
+    for (let i = 0; i < 22; i++) {
+      c.send({ t: 'join', code: 'ZZZZZZZZ', role: 'player', name: 'X' });
+      codes.push((await c.next('error')).code);
+    }
     expect(codes.slice(0, 20).every((x) => x === 'room_not_found')).toBe(true);
     expect(codes.at(-1)).toBe('rate_limited');
   });
@@ -817,7 +909,10 @@ describe('clientIp', () => {
 });
 
 describe('health check', () => {
-  const health = async (path = '/healthz') => { const r = await fetch(`http://${base}${path}`); return { status: r.status, body: await r.json() }; };
+  const health = async (path = '/healthz') => {
+    const r = await fetch(`http://${base}${path}`);
+    return { status: r.status, body: (await r.json()) as Health };
+  };
 
   it('is 200 with every part up, on /healthz and /api/health', async () => {
     expect(await health()).toEqual({ status: 200, body: { ok: true, server: true, db: true, client: true } });
@@ -848,7 +943,7 @@ describe('health check', () => {
     const h1 = createHttpServer(store, hub, '/no-build', { clientUrl: up });
     await new Promise<void>((r) => h1.listen(0, '127.0.0.1', r));
     const url = `http://127.0.0.1:${(h1.address() as AddressInfo).port}/healthz`;
-    expect((await (await fetch(url)).json()).client).toBe(true);
+    expect(((await (await fetch(url)).json()) as Health).client).toBe(true);
     await new Promise((r) => vite.close(r));
     expect(await (await fetch(url)).json()).toMatchObject({ ok: false, client: false });
     await new Promise((r) => h1.close(r));

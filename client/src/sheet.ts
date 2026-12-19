@@ -1,8 +1,9 @@
 import { cnd, current, normalizeSheet, type Sheet } from '../../shared/sheet';
 import { t } from './i18n';
+import { esc, findElement } from './room/util';
 
-const DIE = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/><circle cx="13" cy="13" r="1.5" fill="currentColor"/><circle cx="13" cy="7" r="1.5" fill="currentColor"/><circle cx="7" cy="13" r="1.5" fill="currentColor"/></svg>';
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const DIE =
+  '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/><circle cx="13" cy="13" r="1.5" fill="currentColor"/><circle cx="13" cy="7" r="1.5" fill="currentColor"/><circle cx="7" cy="13" r="1.5" fill="currentColor"/></svg>';
 
 export interface SheetOptions {
   readOnly?: boolean;
@@ -36,99 +37,176 @@ ${lines('desc', L.desc, 4)}${lines('theme', L.theme, 4)}
   const AT = [...el.querySelectorAll<HTMLLIElement>('.bx li.at')];
   const HB = [...el.querySelectorAll<HTMLElement>('.death .k')];
   const fields = [...el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-k]')];
+  // full score and boxes crossed out of attribute i; st is always normalized (8 of each), so the 0 is never used
+  const full = (i: number) => st.v[i] ?? 0;
+  const crossed = (i: number) => st.t[i] ?? 0;
 
   const paint = () => {
     AT.forEach((li, i) => {
-      const v = st.v[i], tt = Math.min(st.t[i], v), avail = v - tt;
+      const v = full(i),
+        tt = Math.min(crossed(i), v),
+        avail = v - tt;
       st.t[i] = tt;
-      li.querySelector('output')!.textContent = String(v);
-      (li.querySelector('.dn') as HTMLButtonElement).disabled = v <= 0;
-      (li.querySelector('.up') as HTMLButtonElement).disabled = v >= 5;
+      findElement(li, 'output', HTMLOutputElement).textContent = String(v);
+      findElement(li, '.dn', HTMLButtonElement).disabled = v <= 0;
+      findElement(li, '.up', HTMLButtonElement).disabled = v >= 5;
       // available markers on the left, boxes removed by tiredness/harm after them, unused slots hatched
       li.querySelectorAll<HTMLElement>('.k').forEach((k, j) => {
-        const off = j >= v, on = j < avail, gone = !off && !on;
-        k.classList.toggle('off', off); k.classList.toggle('on', on); k.classList.toggle('gone', gone);
-        k.setAttribute('aria-checked', String(on)); k.setAttribute('aria-disabled', String(off || ro));
+        const off = j >= v,
+          on = j < avail,
+          gone = !off && !on;
+        k.classList.toggle('off', off);
+        k.classList.toggle('on', on);
+        k.classList.toggle('gone', gone);
+        k.setAttribute('aria-checked', String(on));
+        k.setAttribute('aria-disabled', String(off || ro));
         k.tabIndex = off || ro ? -1 : 0;
       });
     });
     const c = cnd(st);
     st.h = Math.min(st.h, c);
-    el.querySelector('.cnd')!.textContent = String(c);
+    findElement(el, '.cnd', HTMLOutputElement).textContent = String(c);
     HB.forEach((k, j) => {
-      const off = j >= c, on = j < st.h;
-      k.classList.toggle('off', off); k.classList.toggle('on', on);
-      k.setAttribute('aria-checked', String(on)); k.setAttribute('aria-disabled', String(off || ro));
+      const off = j >= c,
+        on = j < st.h;
+      k.classList.toggle('off', off);
+      k.classList.toggle('on', on);
+      k.setAttribute('aria-checked', String(on));
+      k.setAttribute('aria-disabled', String(off || ro));
       k.tabIndex = off || ro ? -1 : 0;
     });
   };
-  const fillFields = () => fields.forEach((f) => { const v = st.f[f.dataset.k as keyof Sheet['f']] ?? ''; if (f.value !== v && document.activeElement !== f) f.value = v; });
-  const changed = () => { paint(); opts.onChange?.(structuredClone(st)); };
+  const fillFields = () =>
+    fields.forEach((f) => {
+      const v = st.f[f.dataset.k as keyof Sheet['f']] ?? '';
+      if (f.value !== v && document.activeElement !== f) f.value = v;
+    });
+  const changed = () => {
+    paint();
+    opts.onChange?.(structuredClone(st));
+  };
   /** Tap box n: mark up to n. Tap the last marked box: unmark it. */
   const fill = (cur: number, i: number) => (cur === i + 1 ? i : i + 1);
-  const onKey = (f: () => void) => (e: KeyboardEvent) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); f(); } };
+  const onKey = (f: () => void) => (e: KeyboardEvent) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      f();
+    }
+  };
 
   // roll selection: up to two attributes, a third replaces the oldest; any tap on a selected block clears it
   let pick: number[] = [];
   const pickBar = document.createElement('div');
-  pickBar.className = 'pick'; pickBar.setAttribute('role', 'status'); pickBar.setAttribute('aria-live', 'polite');
+  pickBar.className = 'pick';
+  pickBar.setAttribute('role', 'status');
+  pickBar.setAttribute('aria-live', 'polite');
   pickBar.innerHTML = `<span></span><button type="button" aria-label="${L.clearPick}">✕</button>`;
   const showPick = () => {
-    AT.forEach((li, i) => { const on = pick.includes(i); li.classList.toggle('sel', on); li.querySelector('.roll')!.setAttribute('aria-pressed', String(on)); });
+    AT.forEach((li, i) => {
+      const on = pick.includes(i);
+      li.classList.toggle('sel', on);
+      findElement(li, '.roll', HTMLButtonElement).setAttribute('aria-pressed', String(on));
+    });
     pickBar.classList.toggle('show', pick.length > 0);
     const named = (i: number) => `${L.attrs[i]} ${current(st, i)}`;
-    pickBar.querySelector('span')!.textContent = pick.length === 1 ? `${named(pick[0])} + ?` : pick.length === 2 ? `${named(pick[0])} + ${named(pick[1])} · ${L.rolling}` : '';
+    const [first, second] = pick;
+    findElement(pickBar, 'span', HTMLSpanElement).textContent =
+      first === undefined
+        ? ''
+        : second === undefined
+          ? `${named(first)} + ?`
+          : `${named(first)} + ${named(second)} · ${L.rolling}`;
   };
-  const clearPick = () => { pick = []; showPick(); };
+  const clearPick = () => {
+    pick = [];
+    showPick();
+  };
 
   if (!ro) {
     AT.forEach((li, i) => {
-      li.querySelector('.dn')!.addEventListener('click', () => { st.v[i] = Math.max(0, st.v[i] - 1); changed(); });
-      li.querySelector('.up')!.addEventListener('click', () => { st.v[i] = Math.min(5, st.v[i] + 1); changed(); });
+      findElement(li, '.dn', HTMLButtonElement).addEventListener('click', () => {
+        st.v[i] = Math.max(0, full(i) - 1);
+        changed();
+      });
+      findElement(li, '.up', HTMLButtonElement).addEventListener('click', () => {
+        st.v[i] = Math.min(5, full(i) + 1);
+        changed();
+      });
       li.querySelectorAll<HTMLElement>('.k').forEach((k, j) => {
         // tap an available marker: remove it and the ones after it; tap a removed box: bring markers back up to it
         const f = () => {
-          const v = st.v[i];
+          const v = full(i);
           if (j >= v) return;
-          const avail = v - st.t[i];
+          const avail = v - crossed(i);
           st.t[i] = v - (j < avail ? j : j + 1);
           changed();
         };
-        k.addEventListener('click', f); k.addEventListener('keydown', onKey(f));
+        k.addEventListener('click', f);
+        k.addEventListener('keydown', onKey(f));
       });
-      li.querySelector('.roll')!.addEventListener('click', () => {
-        pick.push(i); if (pick.length > 2) pick.shift(); showPick();
-        if (pick.length === 2) { const [a, b] = pick; opts.onRoll?.(a, b); setTimeout(clearPick, 900); }
+      findElement(li, '.roll', HTMLButtonElement).addEventListener('click', () => {
+        pick.push(i);
+        if (pick.length > 2) pick.shift();
+        showPick();
+        const [a, b] = pick;
+        if (a !== undefined && b !== undefined) {
+          opts.onRoll?.(a, b);
+          setTimeout(clearPick, 900);
+        }
       });
-      li.addEventListener('click', (e) => {
-        if (!li.classList.contains('sel')) return;
-        e.stopPropagation(); e.preventDefault(); pick = pick.filter((x) => x !== i); showPick();
-      }, true);
+      li.addEventListener(
+        'click',
+        (e) => {
+          if (!li.classList.contains('sel')) return;
+          e.stopPropagation();
+          e.preventDefault();
+          pick = pick.filter((x) => x !== i);
+          showPick();
+        },
+        true,
+      );
     });
     HB.forEach((k, j) => {
-      const f = () => { if (k.classList.contains('off')) return; st.h = fill(st.h, j); changed(); };
-      k.addEventListener('click', f); k.addEventListener('keydown', onKey(f));
+      const f = () => {
+        if (k.classList.contains('off')) return;
+        st.h = fill(st.h, j);
+        changed();
+      };
+      k.addEventListener('click', f);
+      k.addEventListener('keydown', onKey(f));
     });
-    pickBar.querySelector('button')!.addEventListener('click', clearPick);
-    fields.forEach((f) => f.addEventListener('input', () => {
-      if (f instanceof HTMLTextAreaElement) {
-        const max = f.rows, v = f.value.split('\n');
-        if (v.length > max) f.value = v.slice(0, max).join('\n');
-        while (f.scrollHeight > f.clientHeight + 1 && f.value.length) f.value = f.value.slice(0, -1);
-      }
-      st.f[f.dataset.k as keyof Sheet['f']] = f.value;
-      opts.onChange?.(structuredClone(st));
-    }));
+    findElement(pickBar, 'button', HTMLButtonElement).addEventListener('click', clearPick);
+    fields.forEach((f) =>
+      f.addEventListener('input', () => {
+        if (f instanceof HTMLTextAreaElement) {
+          const max = f.rows,
+            v = f.value.split('\n');
+          if (v.length > max) f.value = v.slice(0, max).join('\n');
+          while (f.scrollHeight > f.clientHeight + 1 && f.value.length) f.value = f.value.slice(0, -1);
+        }
+        st.f[f.dataset.k as keyof Sheet['f']] = f.value;
+        opts.onChange?.(structuredClone(st));
+      }),
+    );
   }
-  fillFields(); paint();
+  fillFields();
+  paint();
 
   return {
     el,
     pickBar,
     get: () => structuredClone(st),
     /** Applies a sheet that came from the server or another device. */
-    set: (s: Sheet) => { st = normalizeSheet(s); fillFields(); paint(); },
-    clearTemporary: () => { st.t = st.t.map(() => 0); st.h = 0; changed(); },
+    set: (s: Sheet) => {
+      st = normalizeSheet(s);
+      fillFields();
+      paint();
+    },
+    clearTemporary: () => {
+      st.t = st.t.map(() => 0);
+      st.h = 0;
+      changed();
+    },
     escName: () => esc(st.f.name ?? ''),
   };
 }

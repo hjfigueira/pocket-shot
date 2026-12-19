@@ -1,14 +1,31 @@
 # Pocket Shot: how agents work here
 
 Pocket Shot is a companion app for One Page RPG: a Node 22 + TypeScript server (`server/`), a Vite client
-(`client/`), code shared by both (`shared/`) and SQLite. Tests live in `test/` (Vitest).
+(`client/`), code shared by both (`shared/`) and SQLite. Tests: `test/unit/` and `test/integration/` (Vitest),
+`e2e/` (Playwright).
 
 ```
-npm run dev         # server on :3000, client on :5173
-npm run typecheck
-npm test
-npm run build
+npm run dev              # server on :3000, client on :5173
+npm run check            # everything CI checks, except UI tests (below)
+npm run test:e2e         # UI tests in a real browser (Playwright)
 ```
+
+## Quality tools
+
+| Tool | Command | What it guards |
+|------|---------|----------------|
+| TypeScript (strict, `noUncheckedIndexedAccess`) | `npm run typecheck` | types, including missing list/map entries |
+| ESLint + typescript-eslint `strictTypeChecked` | `npm run lint` (`lint:fix`) | bugs and unsafe code; the TypeScript counterpart of PHPStan |
+| Prettier | `npm run format:check` (`format`) | formatting; never argue about style by hand |
+| Knip | `npm run knip` | unused files, exports and dependencies |
+| Vitest, unit | `npm run test:unit` | pure logic in `shared/` and small server parts (`test/unit/`) |
+| Vitest, integration | `npm run test:integration` | the real server over HTTP and WebSocket (`test/integration/`) |
+| Playwright | `npm run test:e2e` | user flows in a phone-sized browser against the production build (`e2e/`) |
+| Coverage | `npm run test:coverage` | which server and shared code the tests reach |
+| npm audit | `npm audit --omit=dev` | known vulnerable dependencies |
+
+CI (`.github/workflows/ci.yml`) runs all of them; a red check blocks the image and the deploy. Do not silence a rule
+or skip a test to get green: fix the cause, or stop and ask.
 
 ## The rule above all others
 

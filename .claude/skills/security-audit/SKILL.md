@@ -25,7 +25,9 @@ The working-tree changes for the feature (`git diff` and new files), its prompt,
    - injection: SQL (parameters only), HTML (escaped before `innerHTML`), CSP still strict;
    - privacy: what personal data is stored, who can see it, when it is deleted;
    - failure: does an error leak internals or leave the room in a broken state?
-   - dependencies: run `npm audit` and report anything new.
+   - dependencies: run `npm audit` and report anything new;
+   - tooling: `npm run lint` must be clean (its type-aware rules catch unsafe `any`, floating promises and
+     unchecked values); report any `eslint-disable` or `@ts-ignore` the change adds.
 3. **Rate each finding**: Critical, High, Medium, Low, with a concrete scenario of how it is exploited.
    No theoretical findings without a path to harm.
 

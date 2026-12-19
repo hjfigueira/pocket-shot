@@ -6,7 +6,12 @@ export class RateLimiter {
   private hits = new Map<string, { n: number; start: number }>();
   private sweeper: NodeJS.Timeout;
 
-  constructor(private limit: number, private windowMs: number, private maxKeys = 50_000, private now: () => number = Date.now) {
+  constructor(
+    private limit: number,
+    private windowMs: number,
+    private maxKeys = 50_000,
+    private now: () => number = Date.now,
+  ) {
     this.sweeper = setInterval(() => this.sweep(), windowMs);
     this.sweeper.unref();
   }
@@ -35,5 +40,7 @@ export class RateLimiter {
     for (const [k, e] of this.hits) if (now - e.start >= this.windowMs) this.hits.delete(k);
   }
 
-  stop() { clearInterval(this.sweeper); }
+  stop() {
+    clearInterval(this.sweeper);
+  }
 }
