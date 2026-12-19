@@ -14,7 +14,7 @@ decisions that are hard to undo.
 `.specs/prompts/<feature>.md` (must exist and have no open questions).
 
 ## Do
-1. **Read** the refined prompt, every ADR in `.specs/adr/`, the specs in `.specs/features/` and the code areas
+1. **Read** the refined prompt, `.specs/ADR.index` and the ADRs it points to in `.specs/adr/`, the specs in `.specs/features/` and the code areas
    involved. Search for every place that touches the same data, messages or screens.
 2. **Map the impact** on each layer, saying "none" when there is none:
    - `shared/` protocol and types (messages, error codes; are old clients still compatible?);
@@ -31,33 +31,17 @@ decisions that are hard to undo.
 5. **Note risks**: data loss, breaking existing rooms or clients, performance, and how to roll back.
 
 ## ADR format
-`.specs/adr/NNNN-short-title.md`, numbered from the highest existing number:
+Copy `.specs/adr/_template.md`. One decision per file, readable in under a minute (about 200 words): if a draft
+holds two decisions, split it.
 
-```markdown
-# NNNN. Title
-
-- Status: Proposed | Accepted | Superseded by NNNN
-- Date: YYYY-MM-DD
-- Feature: <feature>
-
-## Context
-The forces at play, in a few sentences.
-
-## Decision
-What we do, stated plainly.
-
-## Consequences
-What gets easier, what gets harder, what we give up.
-
-## Alternatives considered
-Each with one line on why not.
-```
-
-Never rewrite an accepted ADR's decision. To change it, write a new ADR and mark the old one
-"Superseded by NNNN". New ADRs start as "Proposed"; the user accepts them.
+- Place it in the hierarchy of `.specs/ADR.index`: an existing area (`01 Identity`, `02 Recovery`, ...) or a new
+  one with the next area number. Take the next free number in that area.
+- Name the file `NN.NN-area-short-title.md` and add its line to `.specs/ADR.index`.
+- Never rewrite an accepted ADR's decision. To change it, write a new ADR and mark the old one
+  "Superseded by NN.NN" (in the file and in the index). New ADRs start as "Proposed"; the user accepts them.
 
 ## Output
-- New or superseded ADRs in `.specs/adr/`.
+- New or superseded ADRs in `.specs/adr/`, listed in `.specs/ADR.index`.
 - An "Impact" section appended to `.specs/prompts/<feature>.md` with the layer map and risks.
 
 ## Report

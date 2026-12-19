@@ -34,7 +34,7 @@ export class Room {
    * the server may answer as another character (see join()), and an edit queued for the old one must not reach it.
    */
   private confirmed = false;
-  /** Opened from a recovery link: the first join asks for a new key (ADR 0005); cleared once joined. */
+  /** Opened from a recovery link: the first join asks for a new key (ADR 02.02); cleared once joined. */
   private recoverPending: boolean;
   private closeKeyScreen?: () => void;
 
@@ -126,7 +126,7 @@ export class Room {
     switch (m.t) {
       case 'joined': {
         // a join without a saved key made a new member, and a recovery made a new key: show it (reconnects and returns send the key).
-        // A recovery with the creator's key keeps the key (ADR 0005 addendum), so nothing new to show then.
+        // A recovery with the creator's key keeps the key (ADR 02.03), so nothing new to show then.
         const recovered = this.recoverPending && m.token !== this.sentToken,
           showKey = !this.sentToken || recovered;
         this.recoverPending = false;

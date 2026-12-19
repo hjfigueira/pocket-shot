@@ -340,7 +340,7 @@ export class Hub {
           this.err(c, 'bad_request');
           return;
         }
-        // the room's creator cannot be removed, so a hostile narrator cannot take the room over (ADR 0006)
+        // the room's creator cannot be removed, so a hostile narrator cannot take the room over (ADR 04.02)
         if (target.role === 'gm' && target.id === this.store.creatorOf(me.room_code)) {
           this.err(c, 'forbidden');
           return;
@@ -432,9 +432,9 @@ export class Hub {
         return;
       }
       token = msg.token;
-      // the creator's key is the exception: a copy must not take the room for good (ADR 0005 addendum, S7)
+      // the creator's key is the exception: a copy must not take the room for good (ADR 02.03, S7)
       if (msg.recover === true && member.id !== this.store.creatorOf(code)) {
-        // a recovery link works once: this device gets a new key and the character's other connections leave (ADR 0005).
+        // a recovery link works once: this device gets a new key and the character's other connections leave (ADR 02.02).
         // This connection is not attached yet, so it is not among them.
         token = this.store.replaceKey(member.id);
         this.dropMember(code, member.id, { t: 'error', code: 'key_invalid' });

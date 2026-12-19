@@ -12,7 +12,7 @@ type Home = (notice?: HomeNotice) => void;
 /**
  * Opens a recovery link (/r/CODE#k=KEY): asks the server who the key belongs to, asks before replacing another
  * character of the same role on this device, saves the key and opens the room as that member.
- * The link works once (ADR 0005): unless this device already holds exactly that key, the room's join asks the server
+ * The link works once (ADR 02.02): unless this device already holds exactly that key, the room's join asks the server
  * for a new key, which moves the character to this device.
  */
 export async function recover(code: string, key: string, enter: Enter, home: Home) {

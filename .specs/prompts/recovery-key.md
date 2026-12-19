@@ -114,7 +114,7 @@ and a narrator can only "kick", which deletes the character.
 - 2026-12-19: In-app "scan or paste key" is wanted, as a separate follow-up feature (`recovery-key-scan`). Until
   then, a scan may open the browser instead of the installed app.
 
-- 2026-12-19 (step 2): ADRs 0001-0004 accepted, including `identify` before joining, other-role tokens getting
+- 2026-12-19 (step 2): ADRs 01.01–03.05 accepted, including `identify` before joining, other-role tokens getting
   `key_invalid`, and clearing the local sheet copy when switching characters.
 - 2026-12-19 (step 2): Deleted players see "The narrator removed you from the room."; revoke and new key show
   "This key is no longer valid."
@@ -137,12 +137,12 @@ and a narrator can only "kick", which deletes the character.
 - 2026-12-19 (step 4): Accepted: scanning a key while offline loses it; the user scans again.
 - 2026-12-19 (step 6): Recovery links are single-use. Opening one creates a new key for the new device and shows
   it to print; the old key, the old printout and every other device of that character stop working. One device
-  per character after a recovery. Supersedes part of ADR 0001 and requirement 7.
+  per character after a recovery. Supersedes part of ADR 01.01 and requirement 7.
 - 2026-12-19 (step 6): The room's creator cannot be removed by other narrators; the creator can still remove
   others.
 - 2026-12-19 (step 6): Fix S1 (stale tab wiping another character's key) and S4 (made-up keys locking a shared
   IP out) in this feature; S5 (renew flood) is recorded as debt; S3 accepted.
-- 2026-12-19 (step 2, amendment): ADRs 0005 and 0006 accepted, including: opening a link whose key the device
+- 2026-12-19 (step 2, amendment): ADRs 02.02–02.03 and 04.01–04.02 accepted, including: opening a link whose key the device
   already holds is a normal join; a hand-made client skipping the recover flag is accepted.
 - 2026-12-19 (step 2, amendment): Accepted risk: a dropped connection right after a recovery leaves a dead key.
 - 2026-12-19 (step 2, amendment): Removing a narrator also replaces the narrator invite key.
@@ -167,7 +167,7 @@ and a narrator can only "kick", which deletes the character.
 - 2026-12-19 (step 4, amendment): PT texts accepted as drafted in the diagrams; AccessInfo.devices is renamed to
   connections.
 - 2026-12-19 (second step 6): S7: recovery links are NOT single-use for the room's creator; the creator's key
-  survives a recovery and the creator cuts off copies with "New key" (ADR 0005 addendum).
+  survives a recovery and the creator cuts off copies with "New key" (ADR 02.03).
 - 2026-12-19 (second step 6): Fix now: S6 (joins with a valid key skip the per-IP join rate limit and connection
   cap), S8 (the server ignores leave{deleteSheet} from narrators), S9 (joining from Recent rooms or the code box
   uses the saved character's name, not the name field).
@@ -179,19 +179,19 @@ and a narrator can only "kick", which deletes the character.
 None.
 
 ## Impact
-Analysed 2026-12-19 (step 2). ADRs: 0001 (key = member token), 0002 (revocation data model),
+Analysed 2026-12-19 (step 2). ADRs (old numbering; the "was" column in .specs/ADR.index maps them): 0001 (key = member token), 0002 (revocation data model),
 0003 (protocol), 0004 (stale key fails), all Proposed.
 
 ### shared/
 - `protocol.ts`: new client messages `identify`, `renewKey`, `issueKey`, `revokeKey`; new server messages
   `identity`, `newKey`, `access`; new error code `key_invalid`. `join`, `kick`, `kicked` unchanged on the wire.
 - Old clients: keep working with saved tokens; they ignore the new server messages; on `key_invalid` they show
-  the generic error until reloaded (ADR 0003).
+  the generic error until reloaded (ADR 03.03).
 
 ### server/
 - `hub.ts`:
   - `join`: an unknown, revoked or other-role token gives `key_invalid` + failed-join hit, never a new member
-    (ADR 0004). Recovering an existing member already skips the room-limit check; keep it that way.
+    (ADR 01.03). Recovering an existing member already skips the room-limit check; keep it that way.
   - new `identify` handler (join limiter, room check, key lookup, no attach).
   - `renewKey` / `issueKey` / `revokeKey`: narrator and player-target checks as for `kick`; close the target's
     other connections with `key_invalid`; the line `if (!getMember) kicked` stays for deletes.
@@ -240,13 +240,13 @@ Analysed 2026-12-19 (step 2). ADRs: 0001 (key = member token), 0002 (revocation 
   migration fills `key_created_at` on an old database.
 
 ### Deploy
-- No env vars. The migration runs on start. Rollback to the previous build is safe (ADR 0002).
+- No env vars. The migration runs on start. Rollback to the previous build is safe (ADR 03.01).
 
 ### Risks
 - Data loss on switch if the local sheet copy is not cleared first (see client/ store.ts).
 - Multi-tab on one device: a tab closed with `key_invalid` after "New key" in another tab could erase the new
   key; compare-and-delete prevents it.
-- Lost `newKey` reply locks that device out; narrators cannot be re-keyed (ADR 0003).
+- Lost `newKey` reply locks that device out; narrators cannot be re-keyed (ADR 03.03).
 - Revoked players keep counting against the player limit until deleted. Abandoned narrator entries can be cleared
   with "Remove narrator".
 - Any narrator can remove any other narrator, including the room's creator. Accepted: narrators are trusted.
@@ -257,25 +257,25 @@ Analysed 2026-12-19 (step 2). ADRs: 0001 (key = member token), 0002 (revocation 
 - Rollback: deploy the previous build; new columns are ignored; revoked keys stay revoked.
 
 ## Impact (amendment)
-Analysed 2026-12-19 after the step 6 security review. ADRs: 0005 (single-use recovery links), 0006 (room creator
+Analysed 2026-12-19 after the step 6 security review. ADRs (old numbering, see .specs/ADR.index): 0005 (single-use recovery links), 0006 (room creator
 cannot be removed), both Proposed. 0001 marked "superseded in part by 0005"; 0003 marked "superseded in part by
 0006" (its "a narrator may kick another narrator") and "extended by 0005". 0002 and 0004 unchanged.
 
 ### shared/
-- `protocol.ts`: `join` gains optional `recover?: true` (ADR 0005). `Member` gains optional `creator?: true`
-  (ADR 0006). No new message, no new error code: moved-away devices get `key_invalid`, a refused creator removal
+- `protocol.ts`: `join` gains optional `recover?: true` (ADR 02.02). `Member` gains optional `creator?: true`
+  (ADR 04.02). No new message, no new error code: moved-away devices get `key_invalid`, a refused creator removal
   gets `forbidden`.
 - Old clients: never send `recover` (they have no recovery links); ignore `creator`; an old narrator tab that
   tries to remove the creator gets the generic "forbidden" toast.
 
 ### server/
 - `hub.ts` `join`:
-  - ADR 0005: valid token + `recover` → `replaceKey`, `dropMember(..., key_invalid)` on the member's other
+  - ADR 02.02: valid token + `recover` → `replaceKey`, `dropMember(..., key_invalid)` on the member's other
     connections, then attach and send `joined` with the new token. Without the flag, unchanged.
-  - ADR 0006: after `addMember` for a `gm`, claim the creator slot if empty.
+  - ADR 04.02: after `addMember` for a `gm`, claim the creator slot if empty.
   - S4: a valid token is never refused by `failedJoins.blocked`. Order for token joins and `identify`: `joins.hit`
     (overall rate, unchanged) → token lookup → valid: go on; invalid: if blocked `rate_limited`, else room check
-    (`room_not_found` first, ADR 0004 step 3) and `key_invalid`, each counting a failed join. Joins without a
+    (`room_not_found` first, ADR 01.03 step 3) and `key_invalid`, each counting a failed join. Joins without a
     token keep `blocked` before the room check, so a blocked IP still cannot probe room codes. A blocked IP can
     still test keys at the `joins` rate (30/min); with 192-bit keys that is harmless.
 - `hub.ts` `kick`: refuse (`forbidden`) when the target is the creator and the sender is not.
@@ -287,14 +287,14 @@ cannot be removed), both Proposed. 0001 marked "superseded in part by 0005"; 000
 ### Database
 - `migrate()`: `ALTER TABLE rooms ADD COLUMN creator_member_id TEXT`, then set it to the oldest narrator of each
   room (`ORDER BY created_at LIMIT 1`); rooms without narrators stay `NULL`. Guarded by `PRAGMA table_info`, no
-  rebuild, no foreign key. Cleanup unchanged (the column goes with the room). Nothing for ADR 0005.
+  rebuild, no foreign key. Cleanup unchanged (the column goes with the room). Nothing for ADR 02.02.
 
 ### client/
 - `recover.ts`: after `identify` and the switch prompt, tell the room this is a recovery (unless the device
   already holds exactly that key), e.g. `enter(code, role, name, { recover: true })`.
 - `main.ts` / `room/index.ts`: pass the recovery flag through to `Room`.
 - `room/room.ts`:
-  - ADR 0005: the first `join` of a recovery carries `recover: true`; later joins of that `Room` never do. After
+  - ADR 02.02: the first `join` of a recovery carries `recover: true`; later joins of that `Room` never do. After
     a `joined` for a recovery, open the own key screen ("Don't share..." warning), as after a first join.
   - S1: `kicked` forgets only if the saved token is still `this.sentToken` (reuse `rooms.forgetKey`; for a
     narrator also forget the narrator key only in that case). Today `rooms.forget` runs unconditionally.
@@ -338,7 +338,7 @@ cannot be removed), both Proposed. 0001 marked "superseded in part by 0005"; 000
   keys replaced by recoveries stay replaced; the creator becomes removable again.
 
 ### Risks
-- A lost `joined` reply after a recovery leaves the device and the printout with a dead key (ADR 0005). Players
+- A lost `joined` reply after a recovery leaves the device and the printout with a dead key (ADR 02.02). Players
   get a new key from a narrator; a narrator, including the creator, has no way back.
 - A user who recovers on a tablet logs out their phone. Expected now, but users used to "it works everywhere"
   may be surprised; the "no longer valid" text does not say why.

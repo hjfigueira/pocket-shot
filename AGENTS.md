@@ -41,7 +41,7 @@ after the previous one's outcome exists and the user has accepted it.
 | # | Step | Skill | Outcome |
 |---|------|-------|---------|
 | 1 | Refine the prompt | `refine-prompt` | `.specs/prompts/<feature>.md` |
-| 2 | Impact analysis | `impact-analysis` | new or changed ADRs in `.specs/adr/`, impact report |
+| 2 | Impact analysis | `impact-analysis` | new or changed ADRs in `.specs/adr/` and `.specs/ADR.index`, impact report |
 | 3 | Sketch the behaviour | `write-specs` | `.specs/features/<feature>*.feature` |
 | 4 | Design the structure | `design-architecture` | Mermaid diagrams in `.specs/diagrams/<feature>.md` |
 | 5 | Implement | `implement-feature` | code and tests, all checks green |
@@ -69,7 +69,8 @@ spec or diagram), then rerun the step. Never resolve a deviation silently, and n
 ```
 .specs/
   prompts/    refined prompts, one per feature (step 1)
-  adr/        architecture decision records, NNNN-title.md (step 2)
+  ADR.index   hierarchical index of all decisions (step 2)
+  adr/        one short decision per file, NN.NN-area-title.md, from adr/_template.md (step 2)
   features/   Gherkin specs (step 3)
   diagrams/   Mermaid class / sequence / flow diagrams (step 4)
   debt/       security findings and other known debt (step 6)

@@ -23,7 +23,7 @@ export function goHome(notice?: HomeNotice) {
   renderHome(app, enterRoom, notice);
 }
 
-/** `recover`: the room was opened from a recovery link whose key this device did not hold yet (ADR 0005). */
+/** `recover`: the room was opened from a recovery link whose key this device did not hold yet (ADR 02.02). */
 export interface EnterOpts {
   recover?: boolean;
 }

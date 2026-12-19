@@ -2,13 +2,13 @@
 
 Date: 2026-12-19 · Scope: uncommitted working tree: `server/src/{db,hub,store}.ts`, `shared/protocol.ts`,
 `client/src/{main,net,store,recover,dialog,home,i18n}.ts`, `client/src/room/{room,narrator,view,qr,index,keyscreen}.ts`,
-`client/src/style.css` (print rules), `test/server.test.ts`. Inputs: `.specs/prompts/recovery-key.md`, ADRs 0001-0004,
+`client/src/style.css` (print rules), `test/server.test.ts`. Inputs: `.specs/prompts/recovery-key.md`, ADRs 01.01–03.05,
 `recovery-key.feature`, `account-recovery.feature`, `narrator-access-management.feature`, `.specs/diagrams/recovery-key.md`.
 Not in scope: the home page's round buttons and app-QR overlay.
 
 **Second review (2026-12-19, after the amendment).** Scope: the same uncommitted working tree, now also
 `server/src/db.ts` (`rooms.creator_member_id`), `client/src/room/{player,view}.ts`, `client/src/store.ts`
-(`saveIfMine`, per-character sheet copies), ADRs 0005-0006. Checked: single-use recovery (`join.recover`), the room
+(`saveIfMine`, per-character sheet copies), ADRs 02.02–02.03 and 04.01–04.02. Checked: single-use recovery (`join.recover`), the room
 creator, the S4 order (`Hub.tokenMiss`), the S1 client fixes, `AccessInfo.connections`, the new i18n strings and
 key screen lines. Verified with the test suite (57 passing) and a throwaway script against the real `Hub` (not
 kept). `npm audit`: 0 vulnerabilities, no package changes.
@@ -65,7 +65,7 @@ kept). `npm audit`: 0 vulnerabilities, no package changes.
   `newKey` arrives after another tab already deleted the entry, it is saved again from `savedEntry()`.
 - **Migration**: two `ADD COLUMN` statements and one `UPDATE`, each guarded by `PRAGMA table_info`, with no
   rebuild and no foreign-key risk. If the process dies between the `ADD` and the `UPDATE`, `key_created_at` stays
-  NULL, and reads fall back to `COALESCE(key_created_at, created_at)`. Rollback is safe (ADR 0002).
+  NULL, and reads fall back to `COALESCE(key_created_at, created_at)`. Rollback is safe (ADR 03.01).
 - **Dependencies**: `npm audit` reports 0 vulnerabilities. No package changes.
 
 ## Checked in the second review and found sound
@@ -73,7 +73,7 @@ kept). `npm audit`: 0 vulnerabilities, no package changes.
   checks pass, so a wrong key changes nothing. `join` detaches the connection first (`hub.ts:241`), so
   `dropMember` never closes the connection that is recovering, even if a client re-joins on the same socket.
   The new token goes only to that connection, in `joined`. The old holders get `key_invalid` and are closed.
-  Recovery joins count against `joins` (30/min/IP) like any join. A hand-made client can skip the flag (ADR 0005,
+  Recovery joins count against `joins` (30/min/IP) like any join. A hand-made client can skip the flag (ADR 02.02,
   accepted).
 - **Creator**: `claimCreator` runs only after `addMember(..., 'gm')` on the no-key path, which needs the narrator
   key, and only matches while `creator_member_id IS NULL`. The id stays set after the entry is deleted, so the
@@ -129,10 +129,10 @@ kept). `npm audit`: 0 vulnerabilities, no package changes.
   can cancel.
 - Fix: none required. This follows from "anyone holding the key is that member". Optionally, show the character
   name ("Open the room as Ana?") before the first join from a recovery link even when no other character is held.
-- Status: Fixed (2026-12-19, amendment): recovery links are single-use (ADR 0005, `join.recover`); using one moves the character to the new device with a new key, and the old holder's connections get `key_invalid`. Tests: `single-use recovery links`.
+- Status: Fixed (2026-12-19, amendment): recovery links are single-use (ADR 02.02, `join.recover`); using one moves the character to the new device with a new key, and the old holder's connections get `key_invalid`. Tests: `single-use recovery links`.
 
 ### S3. A recovery link can stay in browser history and scanner history - Low
-- Where: `client/src/main.ts:36-45` (the design in ADR 0001)
+- Where: `client/src/main.ts:36-45` (the design in ADR 01.01)
 - Scenario: `replaceState` removes `#k=` from the address bar and the back/forward list. But the visited URL,
   including the fragment, can still be recorded by the browser's global history (and Chrome or Safari history
   sync to the user's other devices or account) and by the camera or QR-scanner app's scan history. Someone who
@@ -185,22 +185,22 @@ kept). `npm audit`: 0 vulnerabilities, no package changes.
 
 ### S7. A copied creator key takes the room for good, and the real creator has no way back - Medium
 - Where: `server/src/hub.ts:254-259` (recovery replaces the key), `server/src/hub.ts:195` (the creator cannot be
-  removed), ADR 0005 and ADR 0006 together
+  removed), ADR 02.02 and ADR 04.02 together
 - Scenario: someone at the table photographs the creator's printed QR, or finds the recovery link in a shared
   tablet's browser history (S3). Later they open it. The join carries `recover: true`, so the server gives them a
   new key and sends `key_invalid` to the creator's devices. The creator's printout is now dead too, and narrators
-  cannot be re-keyed by anyone. The intruder now holds the creator entry, which no one can remove (ADR 0006). They
+  cannot be re-keyed by anyone. The intruder now holds the creator entry, which no one can remove (ADR 04.02). They
   can remove every other narrator, which rotates the invite key, and press "Narrator invite" so only they hold
-  it. That is the takeover ADR 0006 was meant to prevent, and it now has no remedy except the server operator.
+  it. That is the takeover ADR 04.02 was meant to prevent, and it now has no remedy except the server operator.
   Before the amendment the creator kept the key too and could press "New key" to cut the intruder off. For a
   non-creator narrator the same theft is recoverable, because the creator can remove the intruder's entry. For a
   player, a narrator can issue a new key.
 - Fix (pick one): (a) when a narrator key is recovered while that narrator has an open connection, refuse it or
   ask that connection to confirm; (b) do not apply single-use to the creator (old behaviour: the creator can
   "New key" the intruder out); (c) let the creator mark one other narrator as able to re-key the creator, or let
-  a creator entry that lost its key be removed after N days offline (ADR 0006 rejected the timer); (d) at least
+  a creator entry that lost its key be removed after N days offline (ADR 04.02 rejected the timer); (d) at least
   tell every narrator "The creator's key was used on a new device" so the theft is visible.
-- Status: Fixed (2026-12-19): a `recover` join with the creator's key is an ordinary join (ADR 0005 addendum); the
+- Status: Fixed (2026-12-19): a `recover` join with the creator's key is an ordinary join (ADR 02.03); the
   client shows no new key screen when `joined` returns the key it sent.
 
 ### S8. A narrator can delete their own entry with `leave{deleteSheet:true}`, and the creator then loses the protection for good - Low (pre-existing)
@@ -209,7 +209,7 @@ kept). `npm audit`: 0 vulnerabilities, no package changes.
   self-removal and the UI has no "Leave and delete" for narrators, but a modified client (or a later UI change
   that reuses `leaveItems`) can still send it. If the creator does this, `creator_member_id` keeps pointing at the
   deleted id (probe: the id stays, 0 members), so no narrator in the room is protected any more. A later hostile
-  narrator can take the room over, which ADR 0006 rejected. It also skips the invite key rotation that narrator
+  narrator can take the room over, which ADR 04.02 rejected. It also skips the invite key rotation that narrator
   removal now does, and broadcasts `sheetRemoved` with a narrator id. Only the narrator themself can trigger it,
   so the harm is self-inflicted or comes from a bug.
 - Fix: on the server, ignore `deleteSheet` for `role === 'gm'` (treat it as a plain leave), or at least for the
@@ -241,29 +241,29 @@ kept). `npm audit`: 0 vulnerabilities, no package changes.
   player. Intended (prompt, behaviour 16): narrators manage players' access.
 - **An issued key passes through the narrator's share sheet or clipboard** (impact analysis, accepted by design).
 - **A narrator who loses their only key returns as a new narrator; the old entry stays** (accepted, step 1).
-- **Two narrators pressing "New key" together: the last one wins** (ADR 0003).
-- **Revoked players still count against the player limit until deleted** (ADR 0002).
-- **Anyone holding the paper holds the character** (ADR 0001). The key screen and printout say so.
+- **Two narrators pressing "New key" together: the last one wins** (ADR 03.03).
+- **Revoked players still count against the player limit until deleted** (ADR 03.01).
+- **Anyone holding the paper holds the character** (ADR 01.01). The key screen and printout say so.
 - **Scanning a key while offline loses it; the user scans again** (accepted, step 4).
 - **Recovery links can stay in browser and scanner history** (S3, accepted by the user, 2026-12-19).
 - **Single-use is enforced by honest clients only**: a hand-made client can join without `recover` and keep the
-  key working (ADR 0005, accepted by the user).
+  key working (ADR 02.02, accepted by the user).
 - **A lost `joined` reply after a recovery leaves the device and the printout with a dead key**: players get a
-  new key from a narrator, narrators have no way back (ADR 0005, accepted by the user, 2026-12-19).
-- **A lost creator entry can never be removed and keeps a narrator slot until the room expires** (ADR 0006
+  new key from a narrator, narrators have no way back (ADR 02.02, accepted by the user, 2026-12-19).
+- **A lost creator entry can never be removed and keeps a narrator slot until the room expires** (ADR 04.02
   addendum, accepted by the user).
 - **Removing a narrator rotates the invite key**: the remover needs a new invite link, and a creator who plays as
   a player loses their saved narrator key (accepted as is, 2026-12-19).
 - **Saved sheet copies of characters this device no longer plays stay on the device** (kept on purpose,
   2026-12-19). They hold only game data, and "Forget" on the home screen clears them.
 - **While the creator is away, a hostile narrator can still delete player characters and remove other
-  narrators** (ADR 0006, accepted). The room stays recoverable, not undamaged.
+  narrators** (ADR 04.02, accepted). The room stays recoverable, not undamaged.
 
 ## Decisions after review (2026-12-19)
 - Room takeover by a hostile narrator: not accepted. The room's creator can no longer be removed by other
-  narrators (ADR 0006). Second review: implemented and tested, but see S7 (a copied creator key) and S8 (the
+  narrators (ADR 04.02). Second review: implemented and tested, but see S7 (a copied creator key) and S8 (the
   creator deleting their own entry).
-- S2: recovery links became single-use (ADR 0005). S1 and S4: fixed in this feature. S5: kept as debt.
+- S2: recovery links became single-use (ADR 02.02). S1 and S4: fixed in this feature. S5: kept as debt.
 
 ## Deviations from ADRs and specs
 - Second review: `narrator-access-management.feature` "A narrator cannot remove themselves" holds for `kick` and
@@ -272,7 +272,7 @@ kept). `npm audit`: 0 vulnerabilities, no package changes.
 - Second review: `account-recovery.feature` "A real key still works from a network blocked for wrong keys" holds
   for the failed-join block, but not for the `joins` rate limit, which still refuses valid keys (S6). Fixed
   afterwards; the connection cap is kept (see S6).
-- Second review: no other deviation from ADRs 0005-0006 found. The flag is sent only when the device did not hold
+- Second review: no other deviation from ADRs 02.02–02.03 and 04.01–04.02 found. The flag is sent only when the device did not hold
   exactly that key, the key is replaced after the token check, other connections get `key_invalid`, `joined`
   carries the new key, `creator` is sent in members, the creator cannot be kicked, and the invite key rotates
   when a narrator is removed.

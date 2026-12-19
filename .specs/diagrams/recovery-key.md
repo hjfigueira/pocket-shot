@@ -1,9 +1,9 @@
 # Recovery key: design
 
-Step 4 of the feature workflow, 2026-12-19. Inputs: `.specs/prompts/recovery-key.md`, ADRs 0001-0004,
+Step 4 of the feature workflow, 2026-12-19. Inputs: `.specs/prompts/recovery-key.md`, ADRs 01.01–03.05,
 `recovery-key.feature`, `account-recovery.feature`, `narrator-access-management.feature`.
 
-**Amended 2026-12-19** after the step 6 security review: ADR 0005 (single-use recovery links), ADR 0006 and its
+**Amended 2026-12-19** after the step 6 security review: ADR 02.02 (single-use recovery links), ADR 04.02 and its
 addendum (protected room creator; removing a narrator replaces the narrator invite key), the S1 and S4 fixes, the
 "Online: N connections" label and the new texts of the prompt's "(step 3, amendment)" decisions. The diagrams below
 show the amended design; items added by the amendment are marked **(A)**. The amendment's own change plan and test
@@ -13,7 +13,7 @@ changes" at the very end; the overview and flows below already show them.
 
 ## Overview
 
-The recovery key is the member token the device already keeps (ADR 0001). The feature adds four things around it:
+The recovery key is the member token the device already keeps (ADR 01.01). The feature adds four things around it:
 
 1. **Showing it.** A new client module `room/keyscreen.ts` draws the "Your recovery key" screen (QR of
    `/r/CODE#k=KEY`, room code, name, date, warning, Print, Close). The room shell opens it after a first join
@@ -25,23 +25,23 @@ The recovery key is the member token the device already keeps (ADR 0001). The fe
    asks "switch from Bruno to Ana?" when the device already holds another member of that role, saves the key in
    the `rooms` entry, and opens the room as usual. The room's normal `join` then sends that token.
 3. **Failing loudly.** The server answers any unknown, replaced, revoked, deleted or other-role token with
-   `key_invalid` and never creates a member for it (ADR 0004). The client forgets that key (compare-and-delete)
+   `key_invalid` and never creates a member for it (ADR 01.03). The client forgets that key (compare-and-delete)
    and shows "This key is no longer valid." on the home screen with a "Join as a new character" button.
 4. **Managing it.** Any member can `renewKey`. Narrators can `issueKey` / `revokeKey` for player characters,
    `kick` a player ("Delete character") or another narrator ("Remove narrator"), and receive a narrator-only
    `access` message (key date, last online, devices online, revoked). The database gets two nullable columns on
-   `members` (ADR 0002).
+   `members` (ADR 03.01).
 
 All SQL stays in `Store`, all messages in `Hub`, all shared types in `shared/protocol.ts`. Role-only UI stays in
 `NarratorView`; what every member has (recovery key, new key, key_invalid handling) goes in the `Room` shell.
 
 The amendment **(A)** adds, without new messages or error codes:
 
-5. **Single-use links (ADR 0005).** `recover.ts` tells the room it is a recovery unless the device already holds
+5. **Single-use links (ADR 02.02).** `recover.ts` tells the room it is a recovery unless the device already holds
    exactly that key; the room's `join` then carries `recover: true` until the first `joined`. The server replaces
    the key, cuts the member's other connections off with `key_invalid` and answers `joined` with the new token. The
    room opens the own key screen with the line "This is a new key. Your old printout no longer works."
-6. **Protected creator (ADR 0006).** `rooms.creator_member_id` is set by the first narrator member ever created
+6. **Protected creator (ADR 04.02).** `rooms.creator_member_id` is set by the first narrator member ever created
    (and by the migration for existing rooms). `Member.creator` tells narrator clients to hide "Remove narrator";
    the server refuses it with `forbidden` anyway. Removing any narrator also replaces the narrator invite key.
 7. **A tab follows the device's character (S1, Option B, decided in step 4 amendment).** On every (re)connect a
@@ -54,7 +54,7 @@ The amendment **(A)** adds, without new messages or error codes:
    nor the failed-join block applies to a key that works; the block is checked only after the key turned out not to
    work. Joins without a key keep `joins` and the block before the room check. At the per-IP connection cap, the
    IP's oldest connection that has not joined is closed to make room (the cap itself stays).
-9. **Second review (S7-S9).** A recovery with the room creator's key is an ordinary join (ADR 0005 addendum). The
+9. **Second review (S7-S9).** A recovery with the room creator's key is an ordinary join (ADR 02.03). The
    server ignores `leave {deleteSheet}` from narrators. "Recent rooms" and the code box join with the saved
    character's name when the device holds a key for that room and role.
 
@@ -194,7 +194,7 @@ classDiagram
 
 ## Data
 
-Two nullable columns on `members` (ADR 0002) and, with the amendment, one nullable column on `rooms` (ADR 0006),
+Two nullable columns on `members` (ADR 03.01) and, with the amendment, one nullable column on `rooms` (ADR 04.02),
 all added in `migrate()`. No table rebuild, no new foreign key.
 
 ```mermaid
@@ -288,9 +288,9 @@ sequenceDiagram
 
 A reconnect or a returning device sends the saved token, so the screen does not open again. Members from before
 the feature also send a saved token: no screen (requirement 20). The first narrator ever created in a room is the
-room's creator; that can only be the device that got the narrator key from `POST /api/rooms` (ADR 0006).
+room's creator; that can only be the device that got the narrator key from `POST /api/rooms` (ADR 04.02).
 
-### 2. Recovery via `/r/CODE#k=KEY` (amended: single-use, ADR 0005; S4)
+### 2. Recovery via `/r/CODE#k=KEY` (amended: single-use, ADR 02.02; S4)
 
 ```mermaid
 sequenceDiagram
@@ -353,7 +353,7 @@ Without the flag (the device already held exactly `KEY`, e.g. scanning your own 
 the join is an ordinary return: no key change, no key screen, other tabs stay. The same holds with the flag when the
 key is the room creator's (S7): `joined.token` equals the key sent, so the room shows no key screen. A player key and a narrator key of
 the same room live in separate entries (`CODE:player`, `CODE:gm`), so recovering one never asks about the other.
-Accepted risk (ADR 0005): if the connection drops after `replaceKey` but before `joined` arrives, the device and the
+Accepted risk (ADR 02.02): if the connection drops after `replaceKey` but before `joined` arrives, the device and the
 printout both hold a dead key; the retried join (still flagged) gets `key_invalid`.
 
 ### 3. Own "New key"
@@ -383,7 +383,7 @@ sequenceDiagram
 
 Accepted risk (Decisions, step 2): if the phone's connection drops before `newKey` arrives, the phone is locked out.
 
-### 4. Narrator actions on members (amended: ADR 0006 and addendum)
+### 4. Narrator actions on members (amended: ADR 04.02 and addendum)
 
 ```mermaid
 sequenceDiagram
@@ -516,29 +516,29 @@ The first implementation's plan, kept as done. The amendment's changes are in "A
 
 | File | Change | Why |
 |---|---|---|
-| `shared/protocol.ts` | `ClientMsg` + `identify {code, token}`, `renewKey`, `issueKey {memberId}`, `revokeKey {memberId}` | ADR 0003 |
-| | `ServerMsg` + `identity {code, role, memberId, name}`, `newKey {memberId, token, keyCreatedAt}`, `access {members: Record<string, AccessInfo>}`; `joined` + `keyCreatedAt: number` | ADR 0003; `memberId` and `keyCreatedAt` are additions, see Deviations |
+| `shared/protocol.ts` | `ClientMsg` + `identify {code, token}`, `renewKey`, `issueKey {memberId}`, `revokeKey {memberId}` | ADR 03.03 |
+| | `ServerMsg` + `identity {code, role, memberId, name}`, `newKey {memberId, token, keyCreatedAt}`, `access {members: Record<string, AccessInfo>}`; `joined` + `keyCreatedAt: number` | ADR 03.03; `memberId` and `keyCreatedAt` are additions, see Deviations |
 | | `export interface AccessInfo { keyCreatedAt: number; lastSeenAt: number; devices: number; revoked: boolean }` | one type for server and narrator view |
-| | `ErrorCode` + `'key_invalid'` | ADR 0004 |
+| | `ErrorCode` + `'key_invalid'` | ADR 01.03 |
 
 ### server/
 
 | File | Change | Why |
 |---|---|---|
-| `server/src/db.ts` | `migrate()`: if `members` lacks `key_created_at`, `ALTER TABLE members ADD COLUMN key_created_at INTEGER` then `UPDATE members SET key_created_at = created_at WHERE key_created_at IS NULL`; if it lacks `revoked_at`, add `revoked_at INTEGER`. `SCHEMA` unchanged (same pattern as `gm_key_hash`). | ADR 0002, additive |
+| `server/src/db.ts` | `migrate()`: if `members` lacks `key_created_at`, `ALTER TABLE members ADD COLUMN key_created_at INTEGER` then `UPDATE members SET key_created_at = created_at WHERE key_created_at IS NULL`; if it lacks `revoked_at`, add `revoked_at INTEGER`. `SCHEMA` unchanged (same pattern as `gm_key_hash`). | ADR 03.01, additive |
 | `server/src/store.ts` | `findMemberByToken`: `AND revoked_at IS NULL` | revoked keys never match |
 | | `addMember`: also writes `key_created_at = now` | key date for new members |
 | | `replaceKey(id): string`: new 24-byte token, `token_hash`, `key_created_at = now`, `revoked_at = NULL` | own and narrator "New key" |
-| | `revokeKey(id)`: `token_hash` = hash of throwaway bytes, `revoked_at = now` | ADR 0002, two guards |
+| | `revokeKey(id)`: `token_hash` = hash of throwaway bytes, `revoked_at = now` | ADR 03.01, two guards |
 | | `keyCreatedAt(id): number` (`COALESCE`) | for `joined` |
 | | `accessInfo(code): { id; keyCreatedAt; lastSeenAt; revoked }[]` for `role = 'player'` | narrator access view |
-| `server/src/hub.ts` | `join`: a `token` given but no valid member, or of the other role → `failedJoins.hit`, `key_invalid`, return. No token → unchanged. `joined` gets `keyCreatedAt`. | ADR 0004 |
-| | `identify(c, msg)` (before the `me` check, like `join`): validate code and token (string, ≤ 100 chars), `joins.hit` / `failedJoins.blocked` → `rate_limited`; room missing → failed hit + `room_not_found`; no member → failed hit + `key_invalid`; else `identity`. Never attaches. | ADR 0003, room check first |
+| `server/src/hub.ts` | `join`: a `token` given but no valid member, or of the other role → `failedJoins.hit`, `key_invalid`, return. No token → unchanged. `joined` gets `keyCreatedAt`. | ADR 01.03 |
+| | `identify(c, msg)` (before the `me` check, like `join`): validate code and token (string, ≤ 100 chars), `joins.hit` / `failedJoins.blocked` → `rate_limited`; room missing → failed hit + `room_not_found`; no member → failed hit + `key_invalid`; else `identity`. Never attaches. | ADR 03.03, room check first |
 | | `dropMember(code, memberId, msg, except?)`: send `msg` to each connection of that member, detach, close | one place for kick / renew / issue / revoke |
 | | `renewKey`: any member; `replaceKey(me.id)`, `newKey` to `c`, `dropMember(..., key_invalid, c)`, `presence` | requirement 9 |
 | | `issueKey` / `revokeKey`: `me.role === 'gm'` else `forbidden`; target player in same room else `bad_request`; store call; `newKey` to `c` (issue only); `dropMember(..., key_invalid)`; `presence` | requirements 15, 16 |
 | | `kick`: allow a `gm` target when `target.id !== me.id` | Remove narrator (step 2 decision) |
-| | `access(code)`: build `AccessInfo` from `store.accessInfo` + device count per member from `this.rooms`; send only to `gm` connections. Called at the end of `presence()`. | ADR 0003, privacy in one place |
+| | `access(code)`: build `AccessInfo` from `store.accessInfo` + device count per member from `this.rooms`; send only to `gm` connections. Called at the end of `presence()`. | ADR 03.03, privacy in one place |
 | `server/src/http.ts`, `config.ts`, `limiter.ts`, `cleanup.ts`, `health.ts` | none | no new env var, CSP unchanged |
 
 No new log lines. The only log remains `console.error('message failed', e)`, which logs the error, not the message.
@@ -612,7 +612,7 @@ New `describe('recovery keys')`:
 
 ## Amendment change plan
 
-Inputs: prompt Decisions "(step 2, amendment)" and "(step 3, amendment)", "Impact (amendment)", ADR 0005, ADR 0006 with
+Inputs: prompt Decisions "(step 2, amendment)" and "(step 3, amendment)", "Impact (amendment)", ADR 02.02, ADR 04.02 with
 its addendum, the updated `.feature` files and the current working tree. No new message, no new error code, no new
 env var, no new file.
 
@@ -620,8 +620,8 @@ env var, no new file.
 
 | File | Change | Why |
 |---|---|---|
-| `shared/protocol.ts` | `join` + `recover?: true` (doc comment: only on the first join after opening a recovery link) | ADR 0005 |
-| | `Member` + `creator?: true` | ADR 0006: narrator clients hide "Remove narrator" |
+| `shared/protocol.ts` | `join` + `recover?: true` (doc comment: only on the first join after opening a recovery link) | ADR 02.02 |
+| | `Member` + `creator?: true` | ADR 04.02: narrator clients hide "Remove narrator" |
 
 `AccessInfo.devices` is renamed to `connections` (decision, step 4 amendment).
 
@@ -629,14 +629,14 @@ env var, no new file.
 
 | File | Change | Why |
 |---|---|---|
-| `server/src/db.ts` | `migrate()`: if `rooms` lacks `creator_member_id`, `ADD COLUMN creator_member_id TEXT` and backfill the oldest narrator per room (SQL in "Data"). `SCHEMA` unchanged. | ADR 0006, additive, same pattern as `gm_key_hash` |
+| `server/src/db.ts` | `migrate()`: if `rooms` lacks `creator_member_id`, `ADD COLUMN creator_member_id TEXT` and backfill the oldest narrator per room (SQL in "Data"). `SCHEMA` unchanged. | ADR 04.02, additive, same pattern as `gm_key_hash` |
 | `server/src/store.ts` | `creatorOf(code): string \| null` | one read for `members()` and `kick` |
 | | `claimCreator(code, memberId)`: `UPDATE rooms SET creator_member_id = ? WHERE code = ? AND creator_member_id IS NULL` | only the first narrator ever matches |
-| `server/src/hub.ts` | `private tokenMiss(c, code)`: `failedJoins.blocked` → `rate_limited`; else `failedJoins.hit`, then `room_not_found` if the room is gone, otherwise `key_invalid` | S4 rule and ADR 0004 "room not found first" in one place |
-| | `join`: `joins.hit` first (overall rate, every join). **Token given**: look the token up first; miss or other role → `tokenMiss`. Valid: if `msg.recover === true`, `token = store.replaceKey(member.id)` and `dropMember(code, member.id, key_invalid)` (the joining connection is not attached yet, so it is never dropped); rename as today. **No token**: `blocked` → room check → narrator key → limits → `addMember` (unchanged order); for `gm` then `claimCreator`. | ADR 0005, ADR 0006, S4 |
+| `server/src/hub.ts` | `private tokenMiss(c, code)`: `failedJoins.blocked` → `rate_limited`; else `failedJoins.hit`, then `room_not_found` if the room is gone, otherwise `key_invalid` | S4 rule and ADR 01.03 "room not found first" in one place |
+| | `join`: `joins.hit` first (overall rate, every join). **Token given**: look the token up first; miss or other role → `tokenMiss`. Valid: if `msg.recover === true`, `token = store.replaceKey(member.id)` and `dropMember(code, member.id, key_invalid)` (the joining connection is not attached yet, so it is never dropped); rename as today. **No token**: `blocked` → room check → narrator key → limits → `addMember` (unchanged order); for `gm` then `claimCreator`. | ADR 02.02, ADR 04.02, S4 |
 | | `identify`: `joins.hit` → `findMemberByToken` → miss: `tokenMiss`; valid: `identity` | S4: a real key is never blocked |
-| | `members()`: `const creator = store.creatorOf(code)`; add `creator: true` on that member only | ADR 0006 |
-| | `kick`: after the self check, a `gm` target that is the room's creator → `forbidden`. After `removeMember` of a `gm`: `store.rotateGmKey(code)`; the returned key is discarded | ADR 0006 and addendum |
+| | `members()`: `const creator = store.creatorOf(code)`; add `creator: true` on that member only | ADR 04.02 |
+| | `kick`: after the self check, a `gm` target that is the room's creator → `forbidden`. After `removeMember` of a `gm`: `store.rotateGmKey(code)`; the returned key is discarded | ADR 04.02 and addendum |
 | `http.ts`, `config.ts`, `limiter.ts`, `cleanup.ts`, `health.ts` | none | |
 
 `msg.recover === true` is checked strictly; any other value means "no flag". `renewKey`, `issueKey`, `revokeKey`,
@@ -650,13 +650,13 @@ env var, no new file.
 | | `rooms.saveIfMine(entry, usedToken)`: writes unless the saved entry holds another token **and** another member | S1: a stale tab never overwrites the character this device plays now |
 | | `rooms.forgetKey(code, role, token, opts?: { narratorKey?: boolean })`: compare-and-delete as today; clears only the forgotten member's sheet copy; `narratorKey` also forgets the narrator key (role `gm`) | S1 for `kicked`; Impact: narrator key only when the token matched |
 | | `rooms.forget(code, role)`: players `localSheet.clearAll(code)`, narrators forget the narrator key | `room_not_found` and the home screen's ✕ |
-| `client/src/main.ts` | `export interface EnterOpts { recover?: boolean }`; `enterRoom(code, role, name, opts?)` passes it to `openRoom` | ADR 0005 |
+| `client/src/main.ts` | `export interface EnterOpts { recover?: boolean }`; `enterRoom(code, role, name, opts?)` passes it to `openRoom` | ADR 02.02 |
 | `client/src/room/index.ts` | `openRoom(..., exit, opts?)` → `new Room(..., VIEWS[role], opts)` | pass-through |
-| `client/src/recover.ts` | `Enter` type gains `opts`. After the switch prompt: `enter(code, role, name, { recover: current?.token !== key })`. Cancel: no flag. Remove `localSheet.clear(code)` on Switch. | ADR 0005; copies are per member now |
+| `client/src/recover.ts` | `Enter` type gains `opts`. After the switch prompt: `enter(code, role, name, { recover: current?.token !== key })`. Cancel: no flag. Remove `localSheet.clear(code)` on Switch. | ADR 02.02; copies are per member now |
 | `client/src/room/view.ts` | `RoomContext.forgetSaved(): void` (compare-and-delete with the key this tab used) | player "Leave and delete" without wiping another character's key |
-| `client/src/room/room.ts` | Constructor `opts?: EnterOpts` → `private recoverPending`. `join()` (as built, Option B): take the saved token; after the first join also the saved name; keep `this.sentToken` only if the saved entry is gone. `confirmed` flag: `ctx.send` refuses until `joined`. Originally planned: once `state.me` is set and the saved entry names another member, keep `this.sentToken`. Add `recover: true` while `recoverPending`. `joined`: `saveIfMine(entry, sentToken)`; keep `keyCreatedAt` in the tab; open the own key screen if `!sentToken` or the join was a recovery (`recovered: true`); clear `recoverPending`. `newKey` (own): `saveIfMine`. `kicked`: `forgetKey(code, role, sentToken, { narratorKey: true })` instead of `forget`. As built: the key screen after `joined` / own `newKey` shows the key from that message; the menu's "Recovery key" shows the saved entry (Option B). `context()` adds `forgetSaved`. | ADR 0005, S1 |
+| `client/src/room/room.ts` | Constructor `opts?: EnterOpts` → `private recoverPending`. `join()` (as built, Option B): take the saved token; after the first join also the saved name; keep `this.sentToken` only if the saved entry is gone. `confirmed` flag: `ctx.send` refuses until `joined`. Originally planned: once `state.me` is set and the saved entry names another member, keep `this.sentToken`. Add `recover: true` while `recoverPending`. `joined`: `saveIfMine(entry, sentToken)`; keep `keyCreatedAt` in the tab; open the own key screen if `!sentToken` or the join was a recovery (`recovered: true`); clear `recoverPending`. `newKey` (own): `saveIfMine`. `kicked`: `forgetKey(code, role, sentToken, { narratorKey: true })` instead of `forget`. As built: the key screen after `joined` / own `newKey` shows the key from that message; the menu's "Recovery key" shows the saved entry (Option B). `context()` adds `forgetSaved`. | ADR 02.02, S1 |
 | `client/src/room/player.ts` | Every `localSheet` call passes the member id: `state.me.id` after joining, `m.you.id` in `onJoined`, `rooms.get(code, 'player')?.memberId ?? state.me?.id` for the next join (`joinFields`, `slides`; the saved character first, Option B). Leave-and-delete calls `ctx.forgetSaved()` instead of `rooms.forget`. | S1 |
-| `client/src/room/narrator.ts` | `memberActions`: no "Remove narrator" when `m.creator`. `memberInfo`: `L.connectionsOnline(a.devices)` (still hidden at 0). | ADR 0006; "Online: N connections" |
+| `client/src/room/narrator.ts` | `memberActions`: no "Remove narrator" when `m.creator`. `memberInfo`: `L.connectionsOnline(a.devices)` (still hidden at 0). | ADR 04.02; "Online: N connections" |
 | `client/src/room/keyscreen.ts` | `KeyScreenOptions.recovered?: boolean` → screen-only line `L.keyRecovered`. Issued: screen-only `L.issuedOnce` after `issuedHint`. Both use the existing `ks-small`/`screen-only` classes. | new texts (step 3, amendment) |
 | `client/src/i18n.ts` | Replace `devicesOnline` by `connectionsOnline(n)`: EN `Online: ${n} connection(s)`, PT `Online: ${n} conexão/conexões`. Add `keyRecovered`: EN "This is a new key. Your old printout no longer works.", PT "Esta é uma chave nova. A chave impressa antiga não funciona mais."; `issuedOnce`: EN "It works once: when they open it, they get their own key.", PT "Ela funciona uma vez: ao abrir, a pessoa recebe a própria chave." | requirement 22 |
 | `client/src/style.css`, `dialog.ts`, `home.ts`, `net.ts`, `qr.ts`, `public/sw.js` | none | |
@@ -700,7 +700,7 @@ New `describe('room creator')`:
 | removing a narrator rotates the narrator key: a `gmKey` obtained before → `narrator_key`; a new `gmInvite` afterwards works | "A removed narrator cannot come back with an earlier narrator link", "A narrator link made after the removal works" |
 | the creator recovers with `recover: true` and is still `creator: true` | "The creator keeps the protection after recovering on a new device" |
 | the creator slot is not handed on: after the creator's entry is gone (its own `leave {deleteSheet: true}`, which the server accepts from any role) a new narrator through a fresh narrator key is not creator, and `store.creatorOf` still returns the old id | "A creator who comes back through a narrator link is not protected" |
-| migration: an old-schema file with two narrators (different `created_at`) and a room without narrators → `creator_member_id` = the older narrator, the other room `NULL`; then the first new narrator of the empty room becomes creator | ADR 0006 migration |
+| migration: an old-schema file with two narrators (different `created_at`) and a room without narrators → `creator_member_id` = the older narrator, the other room `NULL`; then the first new narrator of the empty room becomes creator | ADR 04.02 migration |
 
 New S4 tests (in `describe('recovery keys')`):
 
@@ -730,7 +730,7 @@ New S4 tests (in `describe('recovery keys')`):
 
 ## Second review changes (S6-S9)
 
-Inputs: `.specs/debt/recovery-key.md` S6-S9, the ADR 0005 addendum, the prompt Decisions "(second step 6)". No new
+Inputs: `.specs/debt/recovery-key.md` S6-S9, the ADR 02.03, the prompt Decisions "(second step 6)". No new
 message, error code, env var or file.
 
 | File | Change | Why |
@@ -738,7 +738,7 @@ message, error code, env var or file.
 | `server/src/hub.ts` | `join`: `joins.hit` moved into the keyless branch (before `failedJoins.blocked`); token joins only meet `tokenMiss` | S6 |
 | | `identify`: no `joins.hit`; a miss goes to `tokenMiss` as before | S6 |
 | | `handleUpgrade`: at `maxConnectionsPerIp`, `dropOldestIdle(ip)` terminates the IP's oldest open connection without a member and lets the new one in; only if there is none → 429 | S6, cap kept (see Deviations in the debt file) |
-| | `join`: `recover === true` replaces the key only when `member.id !== creatorOf(code)` | S7, ADR 0005 addendum |
+| | `join`: `recover === true` replaces the key only when `member.id !== creatorOf(code)` | S7, ADR 02.03 |
 | | `leave`: `deleteSheet` only for `role === 'player'`; a narrator's leave is a plain leave | S8 |
 | `client/src/room/room.ts` | `joined`: `recovered = recoverPending && m.token !== sentToken` | S7: no new key screen when the key was kept |
 | `client/src/home.ts` | `savedName(code, role)`: the saved entry's name when it holds a token; "Join" and "Recent rooms" pass it to `enter` instead of the name field | S9 |
