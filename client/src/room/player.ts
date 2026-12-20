@@ -1,9 +1,10 @@
-import { createSheet, type SheetView } from '../sheet';
+import { createSheet, type SheetView, setSheetSettings } from '../sheet';
 import { t } from '../i18n';
-import { rooms, localSheet } from '../store';
+import { rooms, localSheet, settings } from '../store';
 import { emptySheet, type Sheet } from '../../../shared/sheet';
 import type { ServerMsg } from '../../../shared/protocol';
 import type { RoleView, RoomContext, Slide, Action } from './view';
+import { Dice3DOverlay } from './dice3d';
 
 /**
  * Player: edits their own sheet (saved locally first, synced to the server) and picks attributes to roll.
@@ -12,6 +13,7 @@ import type { RoleView, RoomContext, Slide, Action } from './view';
 export class PlayerView implements RoleView {
   private sheet?: SheetView;
   private sendTimer?: number;
+  private diceOverlay = new Dice3DOverlay();
 
   constructor(private ctx: RoomContext) {}
 
@@ -48,11 +50,20 @@ export class PlayerView implements RoleView {
     const L = t(),
       { state, code } = this.ctx;
     const s = state.me ? state.sheets[state.me.id] : localSheet.load(code, this.joiningAs())?.sheet;
+    setSheetSettings(() => settings.load());
     this.sheet = createSheet(s ?? emptySheet(), {
       onChange: (x) => this.changed(x),
       onRoll: (a, b) => {
         this.flush();
         if (!this.ctx.send({ t: 'roll', attrs: [a, b] })) this.ctx.toast(L.offline);
+      },
+      onRoll3D: (a, b) => {
+        this.diceOverlay
+          .show(() => {
+            this.flush();
+            this.ctx.send({ t: 'roll', attrs: [a, b] });
+          })
+          .catch(() => this.diceOverlay.hide());
       },
     });
     return [{ label: L.sheet, el: this.sheet.el }];
@@ -86,6 +97,7 @@ export class PlayerView implements RoleView {
 
   destroy() {
     clearTimeout(this.sendTimer);
+    this.diceOverlay.hide();
   }
 
   private changed(s: Sheet) {

@@ -865,3 +865,53 @@ html:has(body.home) {
   font: 600 11px/1.4 var(--mono);
   text-transform: uppercase;
 }
+
+/* ---------- 3D dice overlay ---------- */
+.dice3d-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(2px);
+  pointer-events: auto;
+}
+.dice3d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.dice3d-info {
+  position: absolute;
+  top: calc(18px + env(safe-area-inset-top));
+  left: 0;
+  right: 0;
+  margin: 0;
+  font: 500 14px/1.4 var(--sans);
+  color: #333;
+  text-align: center;
+  pointer-events: none;
+}
+.dice3d-roll-btn {
+  position: absolute;
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  height: 46px;
+  padding: 0 24px;
+  border: 2px solid #000;
+  border-radius: 8px;
+  background: #000;
+  color: #fff;
+  font: 600 14px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.dice3d-roll-btn.hidden {
+  display: none;
+}
+.dice3d-roll-btn:active {
+  background: #333;
+}

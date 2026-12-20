@@ -1,7 +1,7 @@
 import { Connection } from '../net';
 import { t, setLang, onLang, rulePanels, ruleLabels, errorText, type Lang } from '../i18n';
 import { langSwitch, type HomeNotice } from '../home';
-import { rooms, profile } from '../store';
+import { rooms, profile, settings } from '../store';
 import { confirmDialog } from '../dialog';
 import type { ClientMsg, Member, Role, ServerMsg } from '../../../shared/protocol';
 import type { EnterOpts } from '../main';
@@ -230,7 +230,7 @@ export class Room {
 <p class="conn" role="status">${L.offline}</p>
 <div class="track" role="region" aria-label="${esc(L.sheet)}"></div>
 <div class="rollcards" aria-live="polite"></div>
-<nav aria-label="${L.sheet}"><div class="dots"></div><button type="button" class="more" aria-label="Menu" aria-expanded="false">⋯</button></nav>
+<nav aria-label="${L.sheet}"><div class="dots"></div><button type="button" class="more" aria-label="Menu" aria-expanded="false" data-a="menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></nav>
 <div class="menu" role="menu"></div><div class="pop" hidden></div><div class="toast" role="status"></div><div class="modal" hidden></div>`;
     const track = findElement(this.root, '.track', HTMLDivElement);
     for (const s of this.slides) {
@@ -263,7 +263,9 @@ export class Room {
     });
     const more = findElement(this.root, '.more', HTMLButtonElement),
       menu = findElement(this.root, '.menu', HTMLDivElement);
-    more.addEventListener('click', () => {
+    more.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
       const o = !menu.classList.contains('open');
       this.drawMenu();
       menu.classList.toggle('open', o);
@@ -448,10 +450,18 @@ export class Room {
       menu = this.root.querySelector<HTMLElement>('.menu');
     if (!menu) return;
     const close = () => menu.classList.remove('open');
-    menu.innerHTML = `<p>${this.view.menuNote?.() ?? ''}</p>${langSwitch()}`;
+    const threeD = settings.load().threeDdice;
+    menu.innerHTML = `<p>${this.view.menuNote?.() ?? ''}</p>${langSwitch()}
+<div class="dice3d-toggle"><label><input type="checkbox" data-a="3ddice" aria-checked="${threeD}"${threeD ? ' checked' : ''}> ${L.threeDDice}<small>${L.threeDDiceHint}</small></label></div>`;
     menu
       .querySelectorAll<HTMLButtonElement>('[data-lang]')
       .forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang as Lang)));
+    const toggle = menu.querySelector<HTMLInputElement>('[data-a="3ddice"]');
+    if (toggle) {
+      toggle.addEventListener('change', () => {
+        settings.save({ threeDdice: toggle.checked });
+      });
+    }
     const items: Action[] = [
       {
         label: `${L.share} · ${this.code}`,

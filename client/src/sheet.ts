@@ -2,6 +2,11 @@ import { cnd, current, normalizeSheet, type Sheet } from '../../shared/sheet';
 import { t } from './i18n';
 import { esc, findElement } from './room/util';
 
+let loadSettings = () => ({ threeDdice: false }) as { threeDdice: boolean };
+export function setSheetSettings(loader: () => { threeDdice: boolean }) {
+  loadSettings = loader;
+}
+
 const DIE =
   '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/><circle cx="13" cy="13" r="1.5" fill="currentColor"/><circle cx="13" cy="7" r="1.5" fill="currentColor"/><circle cx="7" cy="13" r="1.5" fill="currentColor"/></svg>';
 
@@ -11,6 +16,8 @@ export interface SheetOptions {
   onChange?: (s: Sheet) => void;
   /** Called with the two attributes picked for a roll. */
   onRoll?: (a: number, b: number) => void;
+  /** When 3D dice mode is active: called with the two attribute indices when the player picks them. */
+  onRoll3D?: (a: number, b: number) => void;
 }
 
 /** The interactive character sheet (model C). Returns the panel element and a setter for remote updates. */
@@ -150,7 +157,12 @@ ${lines('desc', L.desc, 4)}${lines('theme', L.theme, 4)}
         showPick();
         const [a, b] = pick;
         if (a !== undefined && b !== undefined) {
-          opts.onRoll?.(a, b);
+          const s = loadSettings();
+          if (s.threeDdice) {
+            opts.onRoll3D?.(a, b);
+          } else {
+            opts.onRoll?.(a, b);
+          }
           setTimeout(clearPick, 900);
         }
       });

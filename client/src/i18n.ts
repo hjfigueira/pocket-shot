@@ -116,6 +116,11 @@ const pt = {
   issuedHint: (name: string) => `Entregue este ID só para quem joga ${name}. Ele aparece só agora.`,
   issuedOnce: 'Ele funciona uma vez: ao digitá-lo, a pessoa recebe o próprio ID.',
   keyRecovered: 'Este é um novo ID do usuário. O antigo não funciona mais.',
+  shakeToRoll: 'Agite para rolar',
+  roll: 'Rolar',
+  threeDDice: 'Dados 3D',
+  threeDDiceHint: 'Ao selecionar, mostra dados 3D.',
+  noMotion: 'Toque para rolar',
 };
 type Dict = typeof pt;
 const en: Dict = {
@@ -228,6 +233,11 @@ const en: Dict = {
   issuedHint: (name: string) => `Give this ID only to the person who plays ${name}. It is shown only now.`,
   issuedOnce: 'It works once: when they enter it, they get their own ID.',
   keyRecovered: 'This is a new User ID. Your old one no longer works.',
+  shakeToRoll: 'Shake to roll',
+  roll: 'Roll',
+  threeDDice: '3D Dice',
+  threeDDiceHint: 'Selecting shows 3D dice.',
+  noMotion: 'Tap to roll',
 };
 
 const dicts = { pt, en };

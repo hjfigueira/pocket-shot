@@ -32,6 +32,11 @@ export interface Profile {
   name: string;
   role: Role;
 }
+/** Client-side settings persisted in localStorage. */
+export interface ClientSettings {
+  /** When true, picking attributes shows a 3D dice overlay instead of the normal roll. */
+  threeDdice: boolean;
+}
 /** A room this device has joined. `token` is the member's key; `memberId` and `keyCreatedAt` come with recovery keys. */
 export interface RoomEntry {
   code: string;
@@ -46,6 +51,12 @@ export interface RoomEntry {
 export const profile = {
   load: () => get<Profile>('profile', { name: '', role: 'player' }),
   save: (p: Profile) => set('profile', p),
+};
+
+/** Client-side settings persisted in localStorage. */
+export const settings = {
+  load: () => get<ClientSettings>('settings', { threeDdice: false }),
+  save: (s: ClientSettings) => set('settings', s),
 };
 
 export const rooms = {
