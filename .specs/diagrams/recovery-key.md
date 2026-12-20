@@ -33,6 +33,8 @@ The recovery key is the member token the device already keeps (ADR 01.01). The f
    `kick` a player ("Delete character") or another narrator ("Remove narrator"), and receive a narrator-only
    `access` message (key date, last online, devices online, revoked). The database gets two nullable columns on
    `members` (ADR 03.01).
+   `renewKey`, `issueKey` and `revokeKey` share a limit of 10 per minute per acting member (S5, added
+   2026-12-20); over it the sender gets `rate_limited` and nothing changes.
 
 All SQL stays in `Store`, all messages in `Hub`, all shared types in `shared/protocol.ts`. Role-only UI stays in
 `NarratorView`; what every member has (recovery key, new key, key_invalid handling) goes in the `Room` shell.

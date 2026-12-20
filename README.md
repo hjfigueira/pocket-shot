@@ -83,7 +83,7 @@ The Docker `HEALTHCHECK` uses it, so a container without the client build or wit
 
 ### Security limits
 
-- Room creation: 10 per minute per IP (`ROOMS_PER_MINUTE`). Joins without a key: 30 per minute per IP; failed joins (unknown room, wrong narrator key, invalid recovery key): 20 per 10 minutes per IP. A working key (a saved one, a typed User ID, `identify`) counts against neither, so a shared network blocked by someone's joins or guesses can still come back and recover; joining without a key from a blocked IP waits.
+- Room creation: 10 per minute per IP (`ROOMS_PER_MINUTE`). Joins without a key: 30 per minute per IP; failed joins (unknown room, wrong narrator key, invalid recovery key): 20 per 10 minutes per IP. A working key (a saved one, a typed User ID, `identify`) counts against neither, so a shared network blocked by someone's joins or guesses can still come back and recover; joining without a key from a blocked IP waits. Key changes (New key, a narrator giving or revoking a key): 10 per minute per member.
 - WebSocket: `MAX_CONNECTIONS_PER_IP` open connections per IP; at that cap the IP's oldest connection that has not joined a room is closed to make room, and only if all of them have joined is a new one refused (HTTP 429). 16 KB per message, 40 messages per second (then an error; far beyond that, disconnect), slow readers are dropped past 1 MB queued, and upgrades from other origins are refused.
 - Every response carries a strict Content-Security-Policy (no inline script or style), `frame-ancestors 'none'`, `nosniff` and `no-referrer`.
 

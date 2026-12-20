@@ -144,3 +144,10 @@ Feature: Recovery key (User ID)
     And the first tab stays in the room as "Ana"
     When I later open room "ABCD2345" again on this phone
     Then I am in the room as "Ana" with the new User ID
+
+  Scenario: Creating new User IDs over and over is slowed down
+    Given I am in room "ABCD2345" as player "Ana"
+    And I created a new User ID 10 times in the last minute
+    When I create a new User ID again
+    Then I see "Too many actions. Wait a moment." ("Muitas ações seguidas. Espere um pouco.")
+    And my last User ID still works

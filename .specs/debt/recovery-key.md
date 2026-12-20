@@ -163,7 +163,9 @@ kept). `npm audit`: 0 vulnerabilities, no package changes.
   narrators were already possible, but this one also reaches players.
 - Fix: rate-limit key changes per member (for example 5 per minute), or skip the `presence` broadcast on
   `renewKey` when the member has no other connections, and send only `access` to narrators.
-- Status: Open (recorded as debt, 2026-12-19).
+- Status: Fixed 2026-12-20. `renewKey`, `issueKey` and `revokeKey` share a limit of 10 per minute per acting
+  member (`hub.ts`, `keyChanges`); over it the sender gets `rate_limited` and nothing changes. 10 still lets a
+  narrator re-key a full table (8 players) in one minute.
 
 ### S6. The table's shared IP can still be locked out through the join rate and the connection cap - Low (pre-existing; what S4 left)
 - Where: `server/src/hub.ts:246` (`joins.hit` before any key check), `server/src/hub.ts:51` (`maxConnectionsPerIp`, 20)

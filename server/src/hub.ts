@@ -62,6 +62,11 @@ export class Hub {
    */
   private joins = new RateLimiter(30, 60_000);
   private failedJoins = new RateLimiter(20, 10 * 60_000);
+  /**
+   * Key changes (new key, issue, revoke) per acting member. Each one writes to the database and is broadcast to the
+   * room, so a flood would slow everyone down (S5); 10 a minute still lets a narrator re-key a full table.
+   */
+  private keyChanges = new RateLimiter(10, 60_000);
   readonly wss: WebSocketServer;
 
   constructor(
@@ -270,6 +275,10 @@ export class Hub {
       return;
     }
 
+    if ((msg.t === 'renewKey' || msg.t === 'issueKey' || msg.t === 'revokeKey') && !this.keyChanges.hit(me.id)) {
+      this.err(c, 'rate_limited');
+      return;
+    }
     switch (msg.t) {
       case 'sheet': {
         if (me.role !== 'player') {
@@ -550,6 +559,7 @@ export class Hub {
   close() {
     this.joins.stop();
     this.failedJoins.stop();
+    this.keyChanges.stop();
     this.closing = true;
     for (const ws of this.wss.clients) ws.terminate();
     this.wss.close();

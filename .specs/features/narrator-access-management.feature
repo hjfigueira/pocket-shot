@@ -216,3 +216,10 @@ Feature: Narrator manages access to characters
     Then I have no "Remove narrator" for myself
     And I have no "Revoke access" or "New key" for "Bia"
     And I see no key date, last online or connection count for "Bia"
+
+  Scenario: Key changes by a narrator are slowed down, but only for that narrator
+    Given I am narrator "Rui" in room "ABCD2345" with player "Ana"
+    And I gave or revoked keys 10 times in the last minute
+    When I give "Ana" a new key again
+    Then I see "Too many actions. Wait a moment." ("Muitas ações seguidas. Espere um pouco.")
+    And "Ana" can still create a new User ID for herself

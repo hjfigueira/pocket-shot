@@ -121,7 +121,7 @@ Date: 2026-12-19 · Scope: uncommitted working tree against `HEAD` (813c295): `s
   What is left: old printed QR codes and old `#k=` links that are already in global or synced browser history and
   scanner apps. They stay usable until the member's key changes. Narrator invite links (`#gm=`) keep the exposure
   (ADR 01.05). The remedy is unchanged: "New key".
-- **S5** (no per-action limit on `renewKey` / `issueKey`): still open. Not changed by this feature.
+- **S5** (no per-action limit on `renewKey` / `issueKey`): fixed 2026-12-20, 10 key changes per minute per member.
 - **S6** leftover (holders of a working key, or keyless joins at 30 a minute, can fill the per-IP connection cap):
   unchanged. It gets worse with a low `MAX_CONNECTIONS_PER_IP` (R1).
 - **S7** (copied creator key): still fixed. The creator's ID is not used up by a typed recovery either.
@@ -164,3 +164,47 @@ Date: 2026-12-19 · Scope: uncommitted working tree against `HEAD` (813c295): `s
   key screen with only Copy and Close, the narrator-issued ID shown once, the field attributes, prefill per code and
   role, the dialog before a new character, and the kept typed values after an error all match ADRs 01.04, 01.05,
   02.04, 02.05 and 03.06 and the feature files.
+
+## Follow-up 2026-12-20: S5
+
+Scope: `server/src/hub.ts` (`keyChanges`, the check before the `switch`, `close()`), the S5 test in
+`test/integration/server.test.ts`, README "Security limits", the last scenario of `recovery-key.feature`.
+`npm run lint` on the changed files: clean, no `eslint-disable` or `@ts-ignore` added. `npm audit --omit=dev`:
+0 vulnerabilities, no package changes. The S5 test passes.
+
+What was checked, and holds:
+- **Bypass by reconnecting or opening more tabs**: no. The key is `me.id` (the member row), not the connection or
+  the IP, so every tab and every reconnect of the same character shares one budget. `renewKey` keeps the member
+  id, so a new key does not reset the count either.
+- **Locking out another member**: no. `issueKey` and `revokeKey` count against the acting narrator, never the
+  target. A narrator who re-keys a player 10 times uses up only the narrator's own budget; the player can still
+  press "New key". (A narrator can still revoke a player again and again, but that is narrator power by design,
+  ADR 03.01, not something the limit adds.)
+- **Order relative to the role and target checks**: the limit is counted after the `kicked` check and before the
+  role check. A player sending `issueKey` gets `forbidden` and burns only their own budget; a narrator sending
+  a bad `memberId` burns only their own. The worst a member can do is lock themselves out of key changes for up
+  to a minute.
+- **Over the limit nothing changes**: the check returns before `replaceKey` / `revokeKey`, `dropMember` and
+  `presence`, so no write and no broadcast happen.
+- **Memory**: one entry per member that changed a key in the last minute, swept every window and capped at
+  50,000 keys by `RateLimiter`. `close()` stops the sweeper.
+
+Residual, no new finding:
+- A member can get a fresh budget only by becoming a new member (join without a key, a new seat). That is held
+  by the join limit (30 a minute per IP) and the room caps (8 players, 4 narrators), so one room tops out at
+  about 120 key changes a minute in total, against the per-connection message budget before. That is the bound
+  S5 asked for.
+- If 50,000 distinct members changed keys within one minute, `RateLimiter` would refuse new keys (fails closed)
+  until the sweep. Reaching that needs thousands of IPs; same behaviour as the join limiters.
+- Test gap (not a security finding): the test proves the limit for `renewKey` on one connection, and checks "the
+  last key still works" with a `roll` on the same connection rather than a rejoin with the last token. It does
+  not cover a second tab sharing the budget, or that a narrator's `issueKey` leaves the player's own budget
+  untouched. Worth adding if the limit is ever changed.
+
+Deviations:
+- ADR 03.03 (`renewKey` / `issueKey` / `revokeKey`) and `.specs/diagrams/recovery-key.md` (the `renewKey` row and
+  the message tables) do not mention the new limit or the `rate_limited` reply. The README and the feature file do.
+- The new scenario in `recovery-key.feature` covers only a player's "New key"; the narrator side (`issueKey`,
+  `revokeKey` sharing the same 10) is in the README and S5 status but has no scenario.
+- S5's original fix suggested "for example 5 per minute"; 10 was chosen and the reason (re-key a full table of 8)
+  is written in the S5 status. Not a contradiction, noted for the record.

@@ -362,6 +362,38 @@ describe('recovery keys', () => {
     expect(again.joined.keyCreatedAt).toBe(clock);
   });
 
+  it('key changes are limited to 10 a minute per member (S5)', async () => {
+    const code = await createRoom();
+    const ana = await joinAs(code, 'player', 'Ana');
+    let lastToken = ana.joined.token;
+    for (let i = 0; i < 10; i++) {
+      ana.c.send({ t: 'renewKey' });
+      lastToken = (await ana.c.next('newKey')).token;
+    }
+    ana.c.send({ t: 'renewKey' });
+    expect((await ana.c.next('error')).code).toBe('rate_limited');
+    // a second device of the same character shares the budget
+    const last = (await joinAs(code, 'player', 'Ana', { token: lastToken })).c;
+    last.send({ t: 'renewKey' });
+    expect((await last.next('error')).code).toBe('rate_limited');
+  });
+
+  it("a narrator's key changes count against the narrator, not the player (S5)", async () => {
+    const { code, gmKey } = await newRoom();
+    const rui = await joinAs(code, 'gm', 'Rui', { gmKey });
+    const ana = await joinAs(code, 'player', 'Ana');
+    let token = ana.joined.token;
+    for (let i = 0; i < 10; i++) {
+      rui.c.send({ t: 'issueKey', memberId: ana.joined.you.id });
+      token = (await rui.c.next('newKey')).token;
+    }
+    rui.c.send({ t: 'revokeKey', memberId: ana.joined.you.id });
+    expect((await rui.c.next('error')).code).toBe('rate_limited');
+    const back = await joinAs(code, 'player', 'Ana', { token });
+    back.c.send({ t: 'renewKey' });
+    await back.c.next('newKey');
+  });
+
   it('a narrator creates a new key for themselves', async () => {
     const { code, gmKey } = await newRoom();
     const rui = await joinAs(code, 'gm', 'Rui', { gmKey });
