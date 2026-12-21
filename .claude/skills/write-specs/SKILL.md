@@ -35,5 +35,10 @@ Goal: examples of behaviour that the user agrees with and that tests can follow.
 ## Report
 - the files written or changed, and the scenario count per file;
 - a requirement-to-scenario map;
+Ask only what AGENTS.md "Stop and ask" allows: read the prompt's Decisions first and never ask again what is
+answered there.
+
 - **Questions**: behaviour that the prompt leaves open;
+- **Defaults taken**: smaller gaps filled with the recommended option, each also written into the prompt's
+  Decisions as "(step N, default)"; they do not stop the workflow (see AGENTS.md, Stop and ask);
 - **Deviations**: scenarios that contradict the prompt, ADRs or existing specs.

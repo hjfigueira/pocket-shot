@@ -53,17 +53,27 @@ after the previous one's outcome exists and the user has accepted it.
 Small fixes (a typo, a one-line bug) may skip steps 1–4, but never skip tests or step 6 when the change
 touches input, auth, storage or the network.
 
-## Stop and ask
+## Stop and ask (rarely)
 
-A step agent cannot talk to the user. Every skill therefore ends its report with two sections:
+A step agent cannot talk to the user, so every skill ends its report with three sections:
 
-- **Questions**: decisions only the user can make.
-- **Deviations**: anything that differs from the refined prompt, the ADRs, the `.feature` files or the diagrams,
-  or anything the step had to assume.
+- **Questions**: only decisions that change behaviour, data, security or cost and have no safe default.
+- **Defaults taken**: every smaller gap the step filled with its recommended option. Each is written into the
+  prompt's Decisions as "(step N, default)", so the user can overrule it later. Defaults do not stop the workflow.
+- **Deviations**: places where the step contradicts an accepted prompt decision, ADR, spec or diagram.
 
-If either section is not empty, **stop**. Ask the user, record the answer in the right file (prompt, ADR,
-spec or diagram), then rerun the step. Never resolve a deviation silently, and never let a later step
-"fix" an earlier artifact without saying so.
+Before asking anything, read the prompt's Decisions, the ADRs and the specs. Never ask what is already decided,
+never ask it again in other words, and never ask the user to confirm a text or a detail that follows from an
+earlier answer.
+
+If Questions or Deviations are not empty, **stop**. The main agent then:
+- asks everything from that step in **one** batch, recommendation first;
+- writes the answers itself into the right file (prompt, ADR, spec or diagram);
+- reruns the step only when an answer changes the step's design, not just to copy answers in.
+
+An ADR that only records what the user already decided is written as Accepted; only ADRs that make a new choice
+start as Proposed, and their acceptance is asked in the same batch. Never resolve a deviation silently, and never
+let a later step "fix" an earlier artifact without saying so.
 
 ## Where things live
 

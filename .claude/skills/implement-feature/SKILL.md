@@ -48,5 +48,10 @@ diff contains only what the feature needs. Do not commit.
 - files changed, in one line each;
 - scenario → test map, plus what was checked by hand;
 - command results;
+Ask only what AGENTS.md "Stop and ask" allows: read the prompt's Decisions first and never ask again what is
+answered there.
+
 - **Questions**: anything the specs did not settle;
+- **Defaults taken**: smaller gaps filled with the recommended option, each also written into the prompt's
+  Decisions as "(step N, default)"; they do not stop the workflow (see AGENTS.md, Stop and ask);
 - **Deviations**: every place the code differs from the plan, specs or ADRs, and why.

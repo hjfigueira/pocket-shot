@@ -38,7 +38,8 @@ holds two decisions, split it.
   one with the next area number. Take the next free number in that area.
 - Name the file `NN.NN-area-short-title.md` and add its line to `.specs/ADR.index`.
 - Never rewrite an accepted ADR's decision. To change it, write a new ADR and mark the old one
-  "Superseded by NN.NN" (in the file and in the index). New ADRs start as "Proposed"; the user accepts them.
+  "Superseded by NN.NN" (in the file and in the index). An ADR that only records a decision the user already made is "Accepted"; one that
+  makes a new choice starts as "Proposed" and its acceptance is asked with the other questions.
 
 ## Output
 - New or superseded ADRs in `.specs/adr/`, listed in `.specs/ADR.index`.
@@ -47,5 +48,10 @@ holds two decisions, split it.
 ## Report
 - the ADRs written or changed;
 - the layer map in short;
+Ask only what AGENTS.md "Stop and ask" allows: read the prompt's Decisions first and never ask again what is
+answered there.
+
 - **Questions**: ADRs to accept, trade-offs to confirm;
+- **Defaults taken**: smaller gaps filled with the recommended option, each also written into the prompt's
+  Decisions as "(step N, default)"; they do not stop the workflow (see AGENTS.md, Stop and ask);
 - **Deviations**: conflicts with existing ADRs, specs or the refined prompt.

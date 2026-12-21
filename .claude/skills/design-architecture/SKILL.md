@@ -43,5 +43,10 @@ after step 5; step 5 updates them if the code had to differ, and reports why.
 
 ## Report
 - the diagrams file and the change plan in short;
+Ask only what AGENTS.md "Stop and ask" allows: read the prompt's Decisions first and never ask again what is
+answered there.
+
 - **Questions**: structural choices with options;
+- **Defaults taken**: smaller gaps filled with the recommended option, each also written into the prompt's
+  Decisions as "(step N, default)"; they do not stop the workflow (see AGENTS.md, Stop and ask);
 - **Deviations**: anything that departs from the ADRs, the specs or existing patterns.

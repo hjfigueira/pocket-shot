@@ -59,7 +59,12 @@ Anything still undecided.
 ## Report
 End with:
 - the path of the file and the `<feature>` name;
+Ask only what AGENTS.md "Stop and ask" allows: read the prompt's Decisions first and never ask again what is
+answered there.
+
 - **Questions**: each with options and a recommendation;
+- **Defaults taken**: smaller gaps filled with the recommended option, each also written into the prompt's
+  Decisions as "(step N, default)"; they do not stop the workflow (see AGENTS.md, Stop and ask);
 - **Deviations**: none expected here; list any assumption you made.
 
 Do not mark the prompt final while open questions remain.

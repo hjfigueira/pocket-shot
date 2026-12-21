@@ -52,7 +52,12 @@ Risks kept on purpose, with the reason and who accepted them.
 
 ## Report
 - finding count by severity, and the file path;
+Ask only what AGENTS.md "Stop and ask" allows: read the prompt's Decisions first and never ask again what is
+answered there.
+
 - **Questions**: risks the user must accept or fixes they must prioritise;
+- **Defaults taken**: smaller gaps filled with the recommended option, each also written into the prompt's
+  Decisions as "(step N, default)"; they do not stop the workflow (see AGENTS.md, Stop and ask);
 - **Deviations**: anything in the code that contradicts the ADRs or specs.
 
 Critical and High findings block the feature: report them as questions, they go back to step 5.
