@@ -37,7 +37,7 @@ Feature: Home screen in steps
   Scenario Outline: A name is needed to continue
     Given I am on the name step
     When I enter <name> as my name and press "Continue"
-    Then I see "Type your name to continue." under "Continue"
+    Then a black pop-up on top says "Type your name to continue." and goes away by itself
     And I am still on the name step with the cursor in the "Your name" field
 
     Examples:

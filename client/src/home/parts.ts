@@ -79,3 +79,27 @@ export const errorLine = () => '<p class="err" role="alert"></p>';
 export function showError(box: HTMLElement, text: string) {
   findElement(box, '.err', HTMLParagraphElement).textContent = text;
 }
+
+/** A quick notice on top of the screen: black background, gone by itself. */
+let toastTimer: number | undefined;
+
+export function homeToast(msg: string) {
+  let el = document.querySelector<HTMLElement>('.home-toast');
+  if (!el) {
+    el = document.createElement('p');
+    el.className = 'home-toast';
+    el.setAttribute('role', 'alert');
+    document.body.append(el);
+  }
+  const toast = el;
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.classList.remove('show'), 3500);
+}
+
+/** Stops a quick notice: a step change or entering a room ends it. */
+export function hideHomeToast() {
+  clearTimeout(toastTimer);
+  document.querySelector('.home-toast')?.classList.remove('show');
+}

@@ -101,6 +101,8 @@ test('a name is needed to continue', async ({ page }) => {
     await expect(page.getByLabel('Your name')).toBeFocused();
     await expectStep(page, 'name');
   }
+  // the pop-up goes away by itself
+  await expect(page.locator('.home-toast')).toHaveCSS('opacity', '0', { timeout: 5000 });
 });
 
 test('creating a room as a player', async ({ page }) => {

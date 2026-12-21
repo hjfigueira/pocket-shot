@@ -5,7 +5,7 @@ import { esc, findElement } from '../room/util';
 import { cleanName, saveProfile } from './form';
 import type { StepContext } from './index';
 import { openOverlay } from './overlay';
-import { bindRecentRooms, errorLine, recentRooms, showError } from './parts';
+import { bindRecentRooms, homeToast, recentRooms } from './parts';
 
 const ICON_QR =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm3 3h3v3h-3zm3-3h2v3h-2zm-6 6h3v2h-3zm6 0h2v2h-2z"/></svg>';
@@ -19,7 +19,6 @@ export function renderName(box: HTMLElement, ctx: StepContext) {
   box.innerHTML = `<h2 class="step-title" tabindex="-1"><label for="nm">${L.yourName}</label></h2>
 <div class="fieldset"><input id="nm" maxlength="40" autocomplete="nickname" placeholder="${L.yourNamePh}" value="${esc(form.name)}"></div>
 <button type="button" class="primary" id="continue">${L.continue}</button>
-${errorLine()}
 ${recentRooms()}
 <div class="fabs">
 ${installMode() ? `<button type="button" class="fab" id="install" aria-label="${L.install}" title="${L.install}">${ICON_INSTALL}</button>` : ''}
@@ -38,7 +37,7 @@ ${installMode() ? `<button type="button" class="fab" id="install" aria-label="${
   continueButton.addEventListener('click', () => {
     const name = cleanName(nameIn.value);
     if (!name) {
-      showError(box, L.needName);
+      homeToast(L.needName);
       nameIn.focus();
       return;
     }

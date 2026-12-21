@@ -11,7 +11,7 @@ import type { HomeForm } from './form';
 import { renderJoin } from './join';
 import { renderName } from './name';
 import { closeOverlay } from './overlay';
-import { langSwitch } from './parts';
+import { hideHomeToast, langSwitch } from './parts';
 
 /** A message at the top of the home screen. */
 export type HomeNotice = string;
@@ -54,10 +54,11 @@ let leaving: AbortController | undefined;
 /** Stops waiting for the answer to "Create room". */
 export const dropAnswer = () => leaving?.abort();
 
-/** Leaves the step on screen: drops a late answer, closes an open question or overlay and stops listening. */
+/** Leaves the step on screen: drops a late answer, closes an open question, a quick notice or an overlay, and stops listening. */
 export function closeHome() {
   dropAnswer();
   cancelDialog();
+  hideHomeToast();
   closeOverlay();
 }
 
