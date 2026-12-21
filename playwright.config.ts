@@ -22,6 +22,9 @@ export default defineConfig({
       DB_PATH: ':memory:',
       CLEANUP_INTERVAL_HOURS: '0',
       ROOMS_PER_MINUTE: '1000',
+      JOINS_PER_MINUTE: '1000',
+      // every test opens its own browsers, all from this one address
+      MAX_CONNECTIONS_PER_IP: '1000',
     },
   },
 });

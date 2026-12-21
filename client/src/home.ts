@@ -1,12 +1,11 @@
 import { t, getLang, setLang, onLang, type Lang } from './i18n';
-import { profile, rooms, narratorKeys } from './store';
+import { profile, rooms, narratorKeys, userId, forgetDeviceId } from './store';
+import { confirmDialog } from './dialog';
 import { qrSvg } from './room/qr';
 import { installMode, onInstallChange, promptInstall } from './pwa';
 import { isRoomCode, normalizeCode, type Role } from '../../shared/protocol';
 import { esc, findElement } from './room/util';
-import { confirmDialog } from './dialog';
-import { recover } from './recover';
-import { joinPlan } from './userid';
+import { readUserIdField } from './userid';
 import type { EnterOpts } from './main';
 export const langSwitch = () =>
   `<div class="lang" role="group" aria-label="${t().language}">${(['pt', 'en'] as Lang[])
@@ -45,27 +44,15 @@ function openOverlay(opener: HTMLElement, label: string, body: string) {
   findElement(ov, '.ov-close', HTMLButtonElement).focus();
 }
 
-/**
- * A message at the top of the home screen. With `joinNew`, it offers "Join as a new character" for that room
- * (after a key stopped working: a new character is only made when the user asks for it).
- */
-export type HomeNotice = string | { text: string; joinNew?: { code: string } };
-
-/**
- * The name of the character this device holds a key for in the room. A key join renames the character, and the
- * device may hold one it did not name itself (a recovery), so the home name field must not rename it (S9).
- */
-const savedName = (code: string, role: Role) => {
-  const e = rooms.get(code, role);
-  return e?.token ? e.name : undefined;
-};
+/** A message at the top of the home screen. */
+export type HomeNotice = string;
 
 type Enter = (code: string, role: Role, name: string, opts?: EnterOpts) => void;
 
-/** What the home screen opens with: a room code (from /r/CODE) and a User ID (from an old #k= link or a failed recovery). */
+/** What the home screen opens with: a room code (from /r/CODE) and the key of an old #k= link. */
 export interface HomePrefill {
   code?: string;
-  userId?: string;
+  linkKey?: string;
 }
 
 /** Role choice comes first, then create or join. */
@@ -73,38 +60,20 @@ export function renderHome(root: HTMLElement, enter: Enter, notice?: HomeNotice,
   document.body.className = 'home';
   off?.();
   const p = profile.load();
-  const noticeText = typeof notice === 'string' ? notice : notice?.text;
-  const joinNew = typeof notice === 'object' ? notice.joinNew : undefined;
-  let code = prefill.code ?? joinNew?.code ?? '';
+  let code = prefill.code ?? '';
 
-  // The User ID field (ADR 02.05) holds the ID this device has for the room code and role, refilled whenever either
-  // changes. `uidFor` is the code and role it was filled for. A value the user typed stays until there is a saved ID
-  // to show instead, so pasting the ID before typing the code does not lose it.
-  let uid = '',
-    uidFor = '',
-    uidTyped = false;
-  const uidKey = (role: Role) => (isRoomCode(code) ? `${code}:${role}` : '');
-  const refillUid = (role: Role) => {
-    const key = uidKey(role);
-    if (key === uidFor) return;
-    uidFor = key;
-    const saved = key ? rooms.get(code, role)?.token : undefined;
-    if (saved || !uidTyped) {
-      uid = saved ?? '';
-      uidTyped = false;
-    }
-  };
-  if (prefill.userId && isRoomCode(code)) {
-    uid = prefill.userId;
-    uidFor = uidKey(p.role);
-    uidTyped = true;
-  } else refillUid(p.role);
+  // The User ID field holds the device's one User ID, whatever the code and role (ADR 02.07), or the key of an old
+  // #k= link. `shown` is what it was filled with, so a value left as it was means "the device's ID" even if another
+  // tab changed the ID meanwhile.
+  const fromLink = !!prefill.linkKey && isRoomCode(code);
+  const shown = (fromLink ? prefill.linkKey : undefined) ?? userId.get() ?? '';
+  let uid = shown;
   const draw = () => {
     const L = t();
     const recent = rooms.list().slice(0, 6);
     root.innerHTML = `<div class="home-wrap">
 <header class="brand"><div><h1>Pocket Shot</h1><p>${L.appTag}</p></div>${langSwitch()}</header>
-${noticeText ? `<div class="notice" role="alert"><p>${esc(noticeText)}</p>${joinNew ? `<button type="button" class="primary" id="joinnew">${L.joinNew}</button>` : ''}</div>` : ''}
+${notice ? `<div class="notice" role="alert"><p>${esc(notice)}</p></div>` : ''}
 <label class="fieldset"><span>${L.yourName}</span><input id="nm" maxlength="40" autocomplete="nickname" placeholder="${L.yourNamePh}" value="${esc(p.name)}"></label>
 <fieldset class="roles"><legend>${L.iAm}</legend>
 ${(['player', 'gm'] as Role[]).map((r) => `<label class="role"><input type="radio" name="role" value="${r}"${p.role === r ? ' checked' : ''}><span><b>${r === 'gm' ? L.gm : L.player}</b><small>${r === 'gm' ? L.gmHint : L.playerHint}</small></span></label>`).join('')}
@@ -114,6 +83,7 @@ ${(['player', 'gm'] as Role[]).map((r) => `<label class="role"><input type="radi
 <label class="fieldset"><span>${L.roomCode}</span><input id="code" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text" placeholder="ABCD2345" value="${esc(code)}"></label>
 <label class="fieldset uidfield"><span>${L.userId}</span><input id="uid" maxlength="100" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" aria-describedby="uid-hint" value="${esc(uid)}"></label>
 <p class="uid-hint" id="uid-hint">${L.userIdHint}</p>
+${userId.get() ? `<button type="button" class="uid-forget" id="forgetid">${L.forgetUserId}</button>` : ''}
 <button type="button" class="primary joinbtn" id="join">${L.join}</button>
 <p class="err" id="err" role="alert"></p>
 <div class="fabs">
@@ -126,24 +96,16 @@ ${recent.length ? `<section class="recent"><h2>${L.recent}</h2><ul>${recent.map(
     const codeIn = findElement(root, '#code', HTMLInputElement);
     const uidIn = findElement(root, '#uid', HTMLInputElement);
     const selectedRole = () => (root.querySelector('input[name=role]:checked') as HTMLInputElement).value as Role;
-    const showUid = () => {
-      refillUid(selectedRole());
-      uidIn.value = uid;
-    };
     const joinButton = findElement(root, '#join', HTMLButtonElement);
     const err = (m: string) => (findElement(root, '#err', HTMLParagraphElement).textContent = m);
-    /** Saves name and role; the name is checked only where a new character or room needs it. */
-    const readChoice = () => {
+    /** Saves name and role. A name is always needed: on a return the room keeps its stored name (step 4). */
+    const read = () => {
       const name = nameIn.value.replace(/\s+/g, ' ').trim();
       const role = selectedRole();
       p.name = name;
       p.role = role;
       profile.save(p);
-      return { name, role };
-    };
-    const read = () => {
-      const v = readChoice();
-      if (v.name) return v;
+      if (name) return { name, role };
       err(L.needName);
       nameIn.focus();
       return null;
@@ -159,17 +121,12 @@ ${recent.length ? `<section class="recent"><h2>${L.recent}</h2><ul>${recent.map(
       r.addEventListener('change', () => {
         p.role = r.value as Role;
         profile.save(p);
-        showUid();
       }),
     );
     codeIn.addEventListener('input', () => {
       code = codeIn.value = normalizeCode(codeIn.value);
-      showUid();
     });
-    uidIn.addEventListener('input', () => {
-      uid = uidIn.value;
-      uidTyped = true;
-    });
+    uidIn.addEventListener('input', () => (uid = uidIn.value));
     for (const input of [codeIn, uidIn])
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') joinButton.click();
@@ -181,7 +138,8 @@ ${recent.length ? `<section class="recent"><h2>${L.recent}</h2><ul>${recent.map(
         const res = await fetch('/api/rooms', { method: 'POST' });
         if (!res.ok) throw new Error(String(res.status));
         const { code: created, gmKey } = (await res.json()) as { code: string; gmKey: string };
-        // the creator holds the narrator key even when joining as a player, so they can come back as narrator
+        // the creator holds the narrator key even when joining as a player, so they can come back as narrator.
+        // A new room always uses the device's own User ID, never a typed one (ADR 02.07).
         narratorKeys.save(created, gmKey);
         enter(created, v.role, v.name);
       } catch {
@@ -189,58 +147,35 @@ ${recent.length ? `<section class="recent"><h2>${L.recent}</h2><ul>${recent.map(
       }
     };
     findElement(root, '#create', HTMLButtonElement).addEventListener('click', () => void create());
-    // returning or recovering uses the name stored for the character, so only a new character needs the name field
-    const join = async () => {
-      const v = readChoice();
+    const join = () => {
       if (!isRoomCode(code)) {
         err(L.needCode);
         codeIn.focus();
         return;
       }
-      const saved = rooms.get(code, v.role);
-      const held = saved?.token ? { token: saved.token, name: saved.name } : undefined;
-      const plan = joinPlan(uidIn.value, held);
+      const v = read();
+      if (!v) return;
+      const plan = readUserIdField(uidIn.value, shown, userId.get(), fromLink);
       if (plan.t === 'invalid') {
         err(L.userIdInvalid);
         uidIn.focus();
         return;
       }
-      if (plan.t === 'saved') {
-        enter(code, v.role, savedName(code, v.role) ?? v.name);
-        return;
-      }
-      if (plan.t === 'new') {
-        if (!read()) return;
-        if (held && plan.ask) {
-          if (!(await confirmDialog(L.joinNewAsk(plan.ask), L.joinNew, L.cancel))) {
-            uid = uidIn.value = held.token;
-            uidTyped = false;
-            return;
-          }
-          // only that character's key and sheet copy: a narrator invite key stays, so a new narrator can still join
-          rooms.forgetKey(code, v.role, held.token);
-        }
-        enter(code, v.role, v.name);
-        return;
-      }
-      // any error brings the home screen back with the code and the ID as typed, to fix or retry
-      const typed = uidIn.value;
-      joinButton.disabled = true;
-      await recover(code, plan.key, enter, (again) => renderHome(root, enter, again, { code, userId: typed }));
+      if (plan.t === 'typed') enter(code, v.role, v.name, { typedId: plan.id, expected: true });
+      else if (plan.t === 'legacy') enter(code, v.role, v.name, { legacyKey: plan.key, expected: true });
+      else enter(code, v.role, v.name, { expected: !!rooms.get(code, v.role) });
     };
-    joinButton.addEventListener('click', () => void join());
-    if (joinNew) {
-      root.querySelector('#joinnew')?.addEventListener('click', () => {
-        code = codeIn.value = joinNew.code;
-        uid = uidIn.value = '';
-        uidTyped = true;
-        joinButton.click();
-      });
-    }
+    joinButton.addEventListener('click', join);
+    const forgetId = async () => {
+      if (!(await confirmDialog(L.forgetUserIdWarn, L.confirm, L.cancel))) return;
+      forgetDeviceId();
+      renderHome(root, enter, undefined, { code });
+    };
+    root.querySelector('#forgetid')?.addEventListener('click', () => void forgetId());
     root.querySelectorAll<HTMLButtonElement>('.recent .go').forEach((b) =>
       b.addEventListener('click', () => {
         const e = rooms.get(b.dataset.code ?? '', b.dataset.role as Role);
-        if (e) enter(e.code, e.role, savedName(e.code, e.role) ?? (p.name.trim() || e.name));
+        if (e) enter(e.code, e.role, e.name, { expected: true });
       }),
     );
     root.querySelector('#install')?.addEventListener('click', (e) => {

@@ -1,3 +1,5 @@
+> **Superseded in part (2026-12-20):** one User ID per device replaces the per-room key flows here; see `player-id.md`.
+
 # Recovery key: design
 
 > **Partly replaced by [`recovery-id.md`](recovery-id.md)** (2026-12-19): the key screen (flow 1), recovery (flow 2, now from the home User ID field), the issued key (flow 4), `qr.ts`/`recoveryUrl` and key format follow that design. This file stays as the record of the earlier feature.

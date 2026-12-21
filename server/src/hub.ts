@@ -1,17 +1,20 @@
 import { WebSocket, WebSocketServer } from 'ws';
 import type { IncomingMessage } from 'node:http';
-import { Store, type MemberRow } from './store.js';
+import { randomUUID } from 'node:crypto';
+import { Store, hashToken, type MemberRow } from './store.js';
 import { config } from './config.js';
-import { normalizeSheet, emptySheet, type Sheet } from '../../shared/sheet.js';
+import { normalizeSheet, type Sheet } from '../../shared/sheet.js';
 import { RateLimiter } from './limiter.js';
 import { rollTest, type D6, cryptoD6 } from '../../shared/dice.js';
 import {
   canonicalKey,
   isRoomCode,
+  isUserId,
   normalizeCode,
   type AccessInfo,
   type ErrorCode,
   type Member,
+  type Role,
   type ServerMsg,
 } from '../../shared/protocol.js';
 
@@ -19,6 +22,8 @@ interface Conn {
   ws: WebSocket;
   ip: string;
   member?: MemberRow;
+  /** Hash of the key this connection joined with; `changeId` needs it to still be the member's key (P1). */
+  keyHash?: string;
   alive: boolean;
   budget: number;
 }
@@ -57,16 +62,19 @@ export class Hub {
   private closing = false;
   private perIp = new Map<string, number>();
   /**
-   * Joins without a key per IP, and failed joins (unknown room, wrong narrator key, invalid key), which guessing
-   * produces. A working key is counted by neither, so someone on the table's Wi-Fi cannot lock the others out (S6).
+   * Joins that would make a new membership (no key, or a User ID the room does not know) per IP, and failed joins
+   * (unknown room, wrong narrator key, invalid key), which guessing produces. A User ID or key that already has a
+   * membership is counted by neither, so someone on the table's Wi-Fi cannot lock the others out (S6).
    */
-  private joins = new RateLimiter(30, 60_000);
+  private joins = new RateLimiter(config.joinsPerMinute, 60_000);
   private failedJoins = new RateLimiter(20, 10 * 60_000);
   /**
-   * Key changes (new key, issue, revoke) per acting member. Each one writes to the database and is broadcast to the
-   * room, so a flood would slow everyone down (S5); 10 a minute still lets a narrator re-key a full table.
+   * Key changes (change of User ID, revoke, restore) per acting member. Each one writes to the database and is
+   * broadcast, so a flood would slow everyone down (S5); 10 a minute still lets a narrator handle a full table.
    */
   private keyChanges = new RateLimiter(10, 60_000);
+  /** Changes of User ID per IP: one change rewrites the ID in all its rooms, so many members must not add up (P2). */
+  private idChanges = new RateLimiter(10, 60_000);
   readonly wss: WebSocketServer;
 
   constructor(
@@ -198,11 +206,13 @@ export class Hub {
 
   /** Who is in the room and online; narrators also get the access details, which change with presence. */
   private presence(code: string) {
+    // a change of User ID can touch hundreds of rooms: nobody is listening in the empty ones (P2)
+    if (!this.rooms.has(code)) return;
     this.broadcast(code, { t: 'presence', members: this.members(code) });
     this.access(code);
   }
 
-  /** Key date, last online, open connections and revoked state of each player character. Narrators only (privacy). */
+  /** Join date, last online, open connections and revoked state of each player character. Narrators only (privacy). */
   private access(code: string) {
     const connections = new Map<string, number>();
     for (const c of this.conns(code))
@@ -210,6 +220,7 @@ export class Hub {
     const members: Record<string, AccessInfo> = {};
     for (const row of this.store.accessInfo(code)) {
       members[row.id] = {
+        joinedAt: row.joinedAt,
         keyCreatedAt: row.keyCreatedAt,
         lastSeenAt: row.lastSeenAt,
         connections: connections.get(row.id) ?? 0,
@@ -275,7 +286,8 @@ export class Hub {
       return;
     }
 
-    if ((msg.t === 'renewKey' || msg.t === 'issueKey' || msg.t === 'revokeKey') && !this.keyChanges.hit(me.id)) {
+    const isKeyChange = msg.t === 'changeId' || msg.t === 'renewKey' || msg.t === 'revokeKey' || msg.t === 'restoreKey';
+    if (isKeyChange && !this.keyChanges.hit(me.id)) {
       this.err(c, 'rate_limited');
       return;
     }
@@ -305,7 +317,12 @@ export class Hub {
           this.err(c, 'bad_request');
           return;
         }
-        const sheet = this.store.getSheet(me.id) ?? emptySheet();
+        // a player without a sheet has nothing to roll, whatever the device sends (ADR 05.01)
+        const sheet = this.store.getSheet(me.id);
+        if (!sheet) {
+          this.err(c, 'forbidden');
+          return;
+        }
         const roll = this.store.addRoll(
           me.room_code,
           me.id,
@@ -364,31 +381,19 @@ export class Hub {
         this.presence(me.room_code);
         return;
       }
+      // renewKey comes from tabs of the previous build (ADR 02.08)
+      case 'changeId':
       case 'renewKey': {
-        const token = this.store.replaceKey(me.id);
-        this.send(c, { t: 'newKey', memberId: me.id, token, keyCreatedAt: this.store.keyCreatedAt(me.id) });
-        this.dropMember(me.room_code, me.id, { t: 'error', code: 'key_invalid' }, c);
-        this.presence(me.room_code);
+        this.changeId(c, me);
         return;
       }
       case 'issueKey': {
-        if (me.role !== 'gm') {
-          this.err(c, 'forbidden');
-          return;
-        }
-        const target = this.playerOfRoom(me, msg.memberId);
-        if (!target) {
-          this.err(c, 'bad_request');
-          return;
-        }
-        const token = this.store.replaceKey(target.id);
-        // only the narrator who asked sees the key; the server keeps just its hash
-        this.send(c, { t: 'newKey', memberId: target.id, token, keyCreatedAt: this.store.keyCreatedAt(target.id) });
-        this.dropMember(me.room_code, target.id, { t: 'error', code: 'key_invalid' });
-        this.presence(me.room_code);
+        // narrators no longer make User IDs for anyone (ADR 03.07); kept for tabs of the previous build
+        this.err(c, 'forbidden');
         return;
       }
-      case 'revokeKey': {
+      case 'revokeKey':
+      case 'restoreKey': {
         if (me.role !== 'gm') {
           this.err(c, 'forbidden');
           return;
@@ -398,8 +403,12 @@ export class Hub {
           this.err(c, 'bad_request');
           return;
         }
-        this.store.revokeKey(target.id);
-        this.dropMember(me.room_code, target.id, { t: 'error', code: 'key_invalid' });
+        if (msg.t === 'revokeKey') {
+          this.store.revokeKey(target.id);
+          this.dropMember(me.room_code, target.id, { t: 'error', code: 'access_revoked' });
+        } else {
+          this.store.restoreKey(target.id);
+        }
         this.presence(me.room_code);
         return;
       }
@@ -418,6 +427,35 @@ export class Hub {
     }
   }
 
+  /**
+   * A new User ID for the member's owner, in every room that had the old one (ADR 03.07). Only the asking connection
+   * learns it; every other connection of those memberships, in any room, is told and closed. The connection must have
+   * joined with the key the member has now: an earlier key must never replace the owner's ID (P1).
+   */
+  private changeId(c: Conn, me: MemberRow) {
+    if (!c.keyHash || !this.store.hasKey(me.id, c.keyHash)) {
+      this.err(c, 'key_invalid');
+      return;
+    }
+    if (!this.idChanges.hit(c.ip)) {
+      this.err(c, 'rate_limited');
+      return;
+    }
+    const { token, members } = this.store.changeId(me.id);
+    c.keyHash = hashToken(token);
+    this.send(c, { t: 'newKey', memberId: me.id, token, keyCreatedAt: this.store.keyCreatedAt(me.id) });
+    const rooms = new Set<string>();
+    for (const m of members) {
+      this.dropMember(m.room_code, m.id, { t: 'error', code: 'id_changed' }, c);
+      rooms.add(m.room_code);
+    }
+    for (const code of rooms) this.presence(code);
+  }
+
+  /**
+   * A join is sorted by what it carries: the device's User ID (`userId`, current client), a saved per-room key
+   * (`token`, which is also what tabs of the previous build send), or nothing (older clients, ADR 02.08).
+   */
   private join(c: Conn, msg: IncomingMsg) {
     if (c.member) this.detach(c);
     const code = normalizeCode(fieldText(msg.code));
@@ -427,68 +465,112 @@ export class Hub {
       this.err(c, 'bad_request');
       return;
     }
-
-    let member: MemberRow | undefined;
-    let token: string;
-    if (msg.token !== undefined) {
-      // a key that no longer works (or belongs to the other role) never turns into a new member: the device must ask for one
-      if (!isToken(msg.token)) {
-        this.tokenMiss(c, code);
+    if (msg.userId !== undefined) {
+      if (!isUserId(msg.userId)) {
+        this.err(c, 'bad_request');
         return;
       }
-      member = this.store.findMemberByToken(code, msg.token);
-      if (!member || member.role !== role) {
-        this.tokenMiss(c, code);
-        return;
-      }
-      // the device stores what comes back in 'joined', so it must be the form the server hashed
-      token = canonicalKey(msg.token);
-      // the creator's key is the exception: a copy must not take the room for good (ADR 02.03, S7)
-      if (msg.recover === true && member.id !== this.store.creatorOf(code)) {
-        // a recovery by typed User ID works once: this device gets a new key and the character's other connections leave (ADR 02.04).
-        // This connection is not attached yet, so it is not among them.
-        token = this.store.replaceKey(member.id);
-        this.dropMember(code, member.id, { t: 'error', code: 'key_invalid' });
-      }
-      if (member.name !== name) {
-        this.store.renameMember(member.id, name);
-        member.name = name;
-      }
-    } else {
-      if (!this.joins.hit(c.ip)) {
-        this.err(c, 'rate_limited');
-        return;
-      }
-      // without a key, a blocked IP learns nothing, not even whether the room exists
-      if (this.failedJoins.blocked(c.ip)) {
-        this.err(c, 'rate_limited');
-        return;
-      }
-      if (!this.store.roomExists(code)) {
-        this.failedJoins.hit(c.ip);
-        this.err(c, 'room_not_found');
-        return;
-      }
-      // a new narrator needs the room's narrator key; existing narrators come back with their token
-      if (role === 'gm' && !this.store.gmKeyValid(code, msg.gmKey)) {
-        this.failedJoins.hit(c.ip);
-        this.err(c, 'narrator_key');
-        return;
-      }
-      const max = role === 'player' ? config.maxPlayersPerRoom : config.maxNarratorsPerRoom;
-      if (this.store.countMembers(code, role) >= max) {
-        this.err(c, 'room_full');
-        return;
-      }
-      ({ member, token } = this.store.addMember(code, name, role));
-      if (role === 'gm') this.store.claimCreator(code, member.id);
+      this.joinWithUserId(c, code, role, name, msg.userId, msg.gmKey);
+      return;
     }
+    if (msg.token !== undefined) {
+      this.joinWithToken(c, code, msg.token, msg.adopt);
+      return;
+    }
+    this.joinNew(c, code, role, name, msg.gmKey, randomUUID());
+  }
+
+  /**
+   * The device's User ID: known is a return (outside the join limiters, in the role it already has), revoked is
+   * refused, unknown makes a new membership like a keyless join (ADR 01.07).
+   */
+  private joinWithUserId(c: Conn, code: string, role: Role, name: string, userId: string, gmKey: unknown) {
+    const found = this.store.findMember(code, userId);
+    if (found?.revoked) {
+      this.err(c, 'access_revoked');
+      return;
+    }
+    if (found) {
+      this.admit(c, found, userId, false);
+      return;
+    }
+    this.joinNew(c, code, role, name, gmKey, userId);
+  }
+
+  /**
+   * A saved per-room key never turns into a new member (ADR 02.08): unknown fails. With `adopt`, the membership moves
+   * to the device's User ID, unless that ID already has a membership here; then the key simply keeps working (01.08).
+   * Whoever else is connected with the old key is disconnected: it is no longer this member's key (P1).
+   */
+  private joinWithToken(c: Conn, code: string, key: unknown, adopt: unknown) {
+    if (!isToken(key)) {
+      this.tokenMiss(c, code);
+      return;
+    }
+    const found = this.store.findMember(code, key);
+    if (!found) {
+      this.tokenMiss(c, code);
+      return;
+    }
+    if (found.revoked) {
+      this.err(c, 'access_revoked');
+      return;
+    }
+    // the device stores what comes back in 'joined', so it must be the form the server hashed
+    let token = canonicalKey(key);
+    if (isUserId(adopt) && adopt !== token && !this.store.findMember(code, adopt)) {
+      this.store.adoptId(found.id, adopt);
+      this.dropMember(code, found.id, { t: 'error', code: 'key_invalid' });
+      token = adopt;
+    }
+    this.admit(c, found, token, false);
+  }
+
+  /** A new membership with `token` as its key, after every check a join without a known key needs. */
+  private joinNew(c: Conn, code: string, role: Role, name: string, gmKey: unknown, token: string) {
+    if (!this.joins.hit(c.ip)) {
+      this.err(c, 'rate_limited');
+      return;
+    }
+    // without a known key, a blocked IP learns nothing, not even whether the room exists
+    if (this.failedJoins.blocked(c.ip)) {
+      this.err(c, 'rate_limited');
+      return;
+    }
+    if (!this.store.roomExists(code)) {
+      this.failedJoins.hit(c.ip);
+      this.err(c, 'room_not_found');
+      return;
+    }
+    // a new narrator needs the room's narrator key; existing narrators come back with their User ID
+    if (role === 'gm' && !this.store.gmKeyValid(code, gmKey)) {
+      this.failedJoins.hit(c.ip);
+      this.err(c, 'narrator_key');
+      return;
+    }
+    const max = role === 'player' ? config.maxPlayersPerRoom : config.maxNarratorsPerRoom;
+    if (this.store.countMembers(code, role) >= max) {
+      this.err(c, 'room_full');
+      return;
+    }
+    const member = this.store.addMember(code, name, role, token);
+    if (!member) {
+      // another tab of the same device made the membership a moment ago: join that one
+      this.joinWithUserId(c, code, role, name, token, gmKey);
+      return;
+    }
+    if (role === 'gm') this.store.claimCreator(code, member.id);
+    this.admit(c, member, token, true);
+  }
+
+  /** Attaches the connection to the member and sends 'joined'. A return never renames: `rename` does that. */
+  private admit(c: Conn, found: MemberRow, token: string, created: boolean) {
+    const code = found.room_code;
+    const member: MemberRow = { id: found.id, room_code: code, name: found.name, role: found.role };
     this.store.touchRoom(code);
     this.store.seen(member.id);
-
-    const playerSheet = role === 'player' ? this.storedSheet(member.id, msg.sheet) : undefined;
-
     c.member = member;
+    c.keyHash = hashToken(token);
     let conns = this.rooms.get(code);
     if (!conns) {
       conns = new Set();
@@ -496,41 +578,36 @@ export class Hub {
     }
     conns.add(c);
 
-    const sheets = playerSheet ? { [member.id]: playerSheet } : this.store.playerSheets(code);
-    const you = { id: member.id, name: member.name, role: member.role, online: true };
+    // a player gets only their own sheet, and none until they make it (ADR 05.01)
+    let sheets: Record<string, Sheet> = {};
+    if (member.role === 'gm') sheets = this.store.playerSheets(code);
+    else {
+      const own = this.store.getSheet(member.id);
+      if (own) sheets = { [member.id]: own };
+    }
     this.send(c, {
       t: 'joined',
       code,
-      you,
+      you: { id: member.id, name: member.name, role: member.role, online: true },
       token,
+      created,
       keyCreatedAt: this.store.keyCreatedAt(member.id),
       members: this.members(code),
       sheets,
       rolls: this.store.recentRolls(code, 20),
     });
     this.presence(code);
-    if (playerSheet)
-      this.broadcast(code, { t: 'sheet', memberId: member.id, sheet: playerSheet }, (o) => o.member?.role === 'gm');
   }
 
-  /** The player's stored sheet. On the first join the sheet the device brought (or an empty one) is stored first. */
-  private storedSheet(memberId: string, brought: unknown): Sheet {
-    const stored = this.store.getSheet(memberId);
-    if (stored) return stored;
-    const sheet = normalizeSheet(brought ?? emptySheet());
-    this.store.saveSheet(memberId, sheet);
-    return sheet;
-  }
-
-  /** Tells who a recovery key belongs to, without joining, so the device can pick the role and ask before switching. */
+  /** Previous build only, remove next release (ADR 02.08): tells who a key belongs to, without joining. */
   private identify(c: Conn, msg: IncomingMsg) {
     const code = normalizeCode(fieldText(msg.code));
     if (!isRoomCode(code) || !isToken(msg.token)) {
       this.err(c, 'bad_request');
       return;
     }
-    const member = this.store.findMemberByToken(code, msg.token);
-    if (!member) {
+    const member = this.store.findMember(code, msg.token);
+    if (!member || member.revoked) {
       this.tokenMiss(c, code);
       return;
     }
@@ -560,6 +637,7 @@ export class Hub {
     this.joins.stop();
     this.failedJoins.stop();
     this.keyChanges.stop();
+    this.idChanges.stop();
     this.closing = true;
     for (const ws of this.wss.clients) ws.terminate();
     this.wss.close();

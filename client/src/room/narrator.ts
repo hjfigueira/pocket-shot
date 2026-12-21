@@ -2,7 +2,6 @@ import { createSheet, type SheetView } from '../sheet';
 import { t, formatDate, formatDateTime } from '../i18n';
 import { esc, initials } from './util';
 import { qrSvg, roomUrl } from './qr';
-import { openKeyScreen } from './keyscreen';
 import { narratorKeys } from '../store';
 import type { AccessInfo, Member, ServerMsg } from '../../../shared/protocol';
 import type { RoleView, RoomContext, Slide, Action } from './view';
@@ -17,7 +16,8 @@ export class NarratorView implements RoleView {
   private views = new Map<string, SheetView>();
   /** Key and presence details of each player character, from the server's 'access' message. */
   private access: Record<string, AccessInfo> = {};
-  private closeIssuedKey?: () => void;
+  /** Players that have a slide (a sheet, or "No sheet yet"), for "View sheet". */
+  private slideIds = new Set<string>();
 
   constructor(private ctx: RoomContext) {}
 
@@ -44,43 +44,48 @@ export class NarratorView implements RoleView {
       this.access = m.members;
       this.ctx.redrawMembers();
     }
-    if (m.t === 'newKey' && m.memberId !== this.ctx.state.me?.id)
-      this.showIssuedKey(m.memberId, m.token, m.keyCreatedAt);
+    // a player who joins or leaves adds or removes a "No sheet yet" slide
+    if (m.t === 'presence' && this.playerIds().join() !== [...this.slideIds].join()) this.ctx.rerender();
   }
 
-  /** A key this narrator just gave a player: shown once, never saved on this device. */
-  private showIssuedKey(memberId: string, token: string, createdAt: number) {
-    const name = this.ctx.state.members.find((x) => x.id === memberId)?.name ?? '';
-    this.closeIssuedKey?.();
-    this.closeIssuedKey = openKeyScreen({ code: this.ctx.code, name, token, createdAt, issued: true });
+  private playerIds() {
+    return this.ctx.state.members.filter((m) => m.role === 'player').map((m) => m.id);
   }
 
   slides(): Slide[] {
     const L = t(),
       { state, code } = this.ctx;
     this.views.clear();
-    const players = state.members.flatMap((m) => {
-      const sheet = state.sheets[m.id];
-      return m.role === 'player' && sheet ? [{ member: m, sheet }] : [];
-    });
+    const players = state.members.filter((m) => m.role === 'player');
+    this.slideIds = new Set(players.map((p) => p.id));
     if (!players.length) {
       const w = document.createElement('article');
       w.className = 'p waiting';
       w.innerHTML = `<div><h2 class="w-title">${L.waiting}</h2><p>${L.waitingHint}</p><p class="bigcode">${code}</p><div class="w-qr">${qrSvg(roomUrl(code), `${L.roomQr}: ${roomUrl(code)}`)}<p>${L.scanToJoin}</p></div></div>`;
       return [{ label: L.sheet, el: w }];
     }
-    return players.map(({ member: p, sheet }) => {
+    return players.map((p) => {
+      const sheet = state.sheets[p.id];
+      if (!sheet) return { label: initials(p.name), el: this.noSheetSlide(p.name), memberId: p.id };
       const view = createSheet(sheet, { readOnly: true });
       this.views.set(p.id, view);
       return { label: initials(p.name), el: view.el, memberId: p.id };
     });
   }
 
+  /** A player who has not made their sheet yet (ADR 05.01). */
+  private noSheetSlide(name: string): HTMLElement {
+    const w = document.createElement('article');
+    w.className = 'p waiting nosheet';
+    w.innerHTML = `<div><h2 class="w-title">${esc(name)}</h2><p>${esc(t().noSheetYet)}</p></div>`;
+    return w;
+  }
+
   menuItems(): Action[] {
     return [{ label: t().gmInvite, confirm: true, run: () => this.ctx.send({ t: 'gmInvite' }) }];
   }
 
-  /** Players: sheet and key actions. Other narrators: only "Remove narrator", never for the room's creator. Myself: nothing. */
+  /** Players: sheet and access actions. Other narrators: only "Remove narrator", never for the room's creator. Myself: nothing. */
   memberActions(m: Member): Action[] {
     const L = t(),
       out: Action[] = [];
@@ -89,30 +94,31 @@ export class NarratorView implements RoleView {
       return m.creator
         ? []
         : [{ label: L.removeNarrator, confirm: true, run: () => this.ctx.send({ t: 'kick', memberId: m.id }) }];
-    if (this.views.has(m.id)) out.push({ label: L.viewSheet, run: () => this.ctx.showMember(m.id) });
-    if (!this.access[m.id]?.revoked)
+    if (this.slideIds.has(m.id)) out.push({ label: L.viewSheet, run: () => this.ctx.showMember(m.id) });
+    if (this.access[m.id]?.revoked)
+      out.push({
+        label: L.restoreAccess,
+        confirm: true,
+        run: () => this.ctx.send({ t: 'restoreKey', memberId: m.id }),
+      });
+    else
       out.push({ label: L.revokeAccess, confirm: true, run: () => this.ctx.send({ t: 'revokeKey', memberId: m.id }) });
-    out.push({ label: L.newKey, confirm: true, run: () => this.ctx.send({ t: 'issueKey', memberId: m.id }) });
     out.push({ label: L.deleteCharacter, confirm: true, run: () => this.ctx.send({ t: 'kick', memberId: m.id }) });
     return out;
   }
 
-  /** Access details of a player character: key date, last online, open connections, "no access". */
+  /** Access details of a player character: join date, last online, open connections, "no access" (ADR 03.09). */
   memberInfo(m: Member): string {
     const L = t(),
       a = this.access[m.id];
     if (m.role !== 'player' || !a) return '';
     return [
       a.revoked ? `<span class="no-access">${esc(L.noAccess)}</span>` : '',
-      esc(L.keyCreated(formatDate(a.keyCreatedAt))),
+      esc(L.joinedOn(formatDate(a.joinedAt))),
       esc(L.lastOnline(formatDateTime(a.lastSeenAt))),
       a.connections ? esc(L.connectionsOnline(a.connections)) : '',
     ]
       .filter(Boolean)
       .join('<br>');
-  }
-
-  destroy() {
-    this.closeIssuedKey?.();
   }
 }

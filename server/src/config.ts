@@ -16,6 +16,11 @@ export const config = {
   /** Rooms one client IP may create per minute. The UI tests raise it: they create many rooms from one address. */
   roomsPerMinute: num(process.env.ROOMS_PER_MINUTE, 10),
   /**
+   * Joins that make a new membership one client IP may send per minute. The UI tests raise it: every test joins
+   * rooms from one address with a User ID the room does not know yet.
+   */
+  joinsPerMinute: num(process.env.JOINS_PER_MINUTE, 30),
+  /**
    * Reverse proxies in front of the server that append to X-Forwarded-For (Traefik/Dokploy = 1).
    * 0 = use the socket address and ignore the header, which clients can forge.
    */

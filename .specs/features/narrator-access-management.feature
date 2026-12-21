@@ -1,18 +1,20 @@
 Feature: Narrator manages access to characters
   As a narrator
-  I want to revoke a character's User ID, give it a new one, or delete the character
-  So that a leaked or lost User ID can be replaced and the right person keeps their character
+  I want to remove and restore a character's access, or delete the character
+  So that a leaked or misused User ID is shut out of my room and the right person keeps their character
 
-  Each character has exactly one User ID, its recovery key for the room. Revoking access locks everyone out of the character
-  but keeps the character and its sheet; deleting the character removes it and its sheet.
-  "Delete character" replaces the old "Remove from room".
+  Each person has one User ID for all their rooms, and only they can change it. A narrator never sees, makes
+  or replaces anyone's User ID; the menu of a character has no "New key".
+  "Revoke access" shuts that User ID out of this room only: its devices leave the room, and the character and
+  its sheet stay. "Restore access" ("Devolver acesso") lets the same User ID back in.
+  "Delete character" removes the character and its sheet.
   Nothing changes until the narrator confirms, and every narrator in the room sees changes live.
-  Access details and actions are for narrators only. A narrator manages player characters' keys,
-  never other narrators' keys; the only action on another narrator is "Remove narrator".
-  The narrator who created the room can remove any other narrator, but no other narrator can remove them.
-  Removing a narrator also makes every narrator link made before it stop working.
-  A User ID the narrator gives works once: when the player enters it on the home screen, they get their own new ID.
-  The narrator sees that User ID once, as text, and can only copy it or close it: no QR code, link, share or print.
+  Access details and actions are for narrators only. For a player character the narrator sees
+  "Joined <date>" ("Entrou em <data>"), when it was last online, "Online: N connections" and "No access";
+  never when its User ID was made or changed.
+  A narrator manages player characters' access, never other narrators'; the only action on another narrator is
+  "Remove narrator". The narrator who created the room can remove any other narrator, but no other narrator can
+  remove them. Removing a narrator also makes every narrator link made before it stop working.
   There is no room lock: anyone with the room code can still join as a new character.
 
   Background:
@@ -20,35 +22,80 @@ Feature: Narrator manages access to characters
     And player character "Ana" is open in two tabs on her phone
 
   Scenario: Seeing a character's access
-    Given the key of "Ana" was created on 19 December 2026
+    Given "Ana" joined room "ABCD2345" on 19 December 2026
     When I open "Ana"
-    Then I see that her key was created on 19 December 2026
+    Then I see "Joined" with the date 19 December 2026
     And I see when she was last online
     And I see "Online: 2 connections"
+    And I see nothing about when her User ID was made or changed
+
+  Scenario: The joined date in Portuguese
+    Given the app language is Portuguese
+    And "Ana" joined room "ABCD2345" on 19 December 2026
+    When I open "Ana"
+    Then I see "Entrou em" with the date 19 December 2026
+
+  Scenario: A change of User ID is not visible to narrators
+    Given "Ana" joined room "ABCD2345" on 19 December 2026
+    When "Ana" changes her User ID today
+    Then I still see "Joined" with the date 19 December 2026 for "Ana"
+    And I see nothing that tells me she changed her User ID
 
   Scenario: The connection count follows the character live
     Given I am looking at the access of "Ana"
     When "Ana" closes one of the two tabs
     Then I see "Online: 1 connection"
 
-  Scenario: Characters from before recovery keys show when they joined as their key date
-    Given player character "Bruno" joined on 2 November 2026, before recovery keys existed
-    When I open "Bruno"
-    Then I see that his key was created on 2 November 2026
-
   Scenario: Players see no access details and have no access actions
     Given I am player "Bruno" in room "ABCD2345"
-    Then I see nothing about when the key of "Ana" was created, when she was last online or how many connections she has
-    And I have no "Revoke access", "New key", "Delete character" or "Remove narrator" for anyone
+    Then I see nothing about when "Ana" joined, when she was last online or how many connections she has
+    And I have no "Revoke access", "Restore access", "Delete character" or "Remove narrator" for anyone
+
+  Scenario: Narrators cannot give anyone a User ID
+    When I open "Ana"
+    Then I see "Revoke access" and "Delete character"
+    And I see no "New key" or any other way to make a User ID for "Ana"
+
+  Scenario: A narrator never sees a player's User ID
+    When I open "Ana"
+    Then her User ID is not shown anywhere on my screen
 
   Scenario: Revoking access
     When I choose "Revoke access" for "Ana"
     And I confirm
     Then both tabs playing "Ana" leave the room
-    And they show "This key is no longer valid." with a "Join as a new character" button
-    And the User ID she wrote down stops working
+    And they show "The narrator removed your access to this room."
     And "Ana" and her sheet stay in the room
-    And I still see "Ana" among the characters, marked "no access"
+    And I still see "Ana" among the characters, marked "No access"
+
+  Scenario: A character without access cannot come back with the same User ID
+    Given I revoked the access of "Ana"
+    When the player opens room "ABCD2345" again on her phone
+    Then she sees "The narrator removed your access to this room."
+    And no new character is created in room "ABCD2345"
+
+  Scenario: Revoking access shuts the User ID out of this room only
+    Given "Ana" also plays in room "WXYZ6789" with the same User ID
+    When I revoke the access of "Ana" in room "ABCD2345" and confirm
+    Then her phone can still open room "WXYZ6789" as "Ana"
+
+  Scenario: Restoring access
+    Given I revoked the access of "Ana"
+    When I choose "Restore access" for "Ana"
+    And I confirm
+    Then "Ana" is no longer marked "No access"
+    And the player opening room "ABCD2345" with her User ID is "Ana" again, with her sheet
+    And her User ID has not changed
+
+  Scenario: Restore access in Portuguese
+    Given the app language is Portuguese
+    And I revoked the access of "Ana"
+    When I open "Ana"
+    Then I see "Devolver acesso"
+
+  Scenario: Restore access is offered only to characters without access
+    When I open "Ana"
+    Then I do not see "Restore access"
 
   Scenario: A character without access still takes a player place
     Given room "ABCD2345" allows one more player
@@ -56,66 +103,17 @@ Feature: Narrator manages access to characters
     Then "Ana" still counts as a player of the room
     And only one more new player can join
 
-  Scenario: Giving a character a new key
-    When I choose "New key" for "Ana"
-    And I confirm
-    Then her old User ID stops working everywhere
-    And both tabs playing "Ana" leave the room with "This key is no longer valid."
-    And I see the new User ID of "Ana" as text
-    And the screen says "Give this ID only to the person who plays Ana. It is shown only now."
-    And it says "It works once: when they enter it, they get their own ID."
-    And its only buttons are "Copy" and "Close"
-    And it shows no QR code, link, "Share" or "Print"
-    When the player enters that User ID for room "ABCD2345" on the home screen
-    Then they are in the room as "Ana" with her sheet
-    And they see their own "Your recovery key" screen with a new User ID
-    And it says "This is a new User ID. Your old one no longer works."
-
-  Scenario: Copying a User ID I give
-    Given I chose "New key" for "Ana", confirmed and see her new User ID
-    When I press "Copy"
-    Then the clipboard holds only that User ID, without any text around it
-    And I briefly see "ID copied"
-
-  Scenario: A User ID the narrator gives stops working once the player enters it
-    Given I gave "Ana" a new User ID and the player entered it on their phone
-    When someone enters the User ID I was shown for room "ABCD2345"
-    Then they see "This key is no longer valid."
-    And the player's phone stays in the room as "Ana"
-
-  Scenario: Only the narrator who gives a User ID sees it
-    Given narrator "Bia" is also in room "ABCD2345"
-    When I give "Ana" a new User ID
-    Then "Bia" does not see the new User ID
-    And "Bia" sees that the key of "Ana" was created just now
-
-  Scenario: Giving a new User ID after revoking access
-    Given I revoked the access of "Ana"
-    When I choose "New key" for "Ana"
-    And I confirm
-    Then I see a new User ID for "Ana"
-    And "Ana" is no longer marked "no access"
-    And the player can get "Ana" back with it
-
-  Scenario: A User ID the narrator gives is shown only once
-    Given I gave "Ana" a new User ID and closed it
-    Then I cannot show that User ID again
-    When I give "Ana" another new User ID
-    Then the User ID I closed stops working
-
-  Scenario: When two narrators give a new User ID, the last one counts
-    Given narrator "Bia" is also in room "ABCD2345"
-    When I give "Ana" a new User ID
-    And "Bia" then gives "Ana" a new User ID
-    Then entering the User ID I was shown for room "ABCD2345" says "This key is no longer valid."
-    And entering the User ID "Bia" was shown opens the room as "Ana"
-
   Scenario: Deleting a character
     When I choose "Delete character" for "Ana"
     And I confirm
     Then "Ana" and her sheet are removed from the room
     And every device playing "Ana" leaves the room with "The narrator removed you from the room."
-    And entering her User ID afterwards shows "This key is no longer valid."
+
+  Scenario: A deleted character's User ID joins again as a new character
+    Given I deleted character "Ana"
+    When the player opens room "ABCD2345" again on her phone
+    Then a new character "Ana" without a sheet joins room "ABCD2345"
+    And she sees "Your character in this room was not found." next to the "Create my character sheet" button
 
   Scenario: Rolls of a deleted character stay in the room history
     Given "Ana" rolled earlier in the session
@@ -124,28 +122,29 @@ Feature: Narrator manages access to characters
 
   Scenario Outline: Actions ask first
     Given narrator "Bia" is also in room "ABCD2345"
+    And <state>
     When I choose "<action>" for "<member>"
     And I cancel
     Then nothing changes for "<member>"
-    And every device of "<member>" stays in the room
 
     Examples:
-      | action           | member |
-      | Revoke access    | Ana    |
-      | New key          | Ana    |
-      | Delete character | Ana    |
-      | Remove narrator  | Bia    |
+      | state                               | action           | member |
+      | "Ana" has access                    | Revoke access    | Ana    |
+      | I revoked the access of "Ana"       | Restore access   | Ana    |
+      | "Ana" has access                    | Delete character | Ana    |
+      | "Bia" is open on her phone          | Remove narrator  | Bia    |
 
   Scenario Outline: Other narrators see access changes live
     Given narrator "Bia" is also in room "ABCD2345"
+    And <state>
     When I <action> "Ana" and confirm
     Then "Bia" sees <result> without reloading
 
     Examples:
-      | action                  | result                              |
-      | revoke the access of    | that "Ana" is marked "no access"    |
-      | give a new User ID to   | that the key of "Ana" is new        |
-      | delete character        | that "Ana" is gone                  |
+      | state                          | action                   | result                           |
+      | "Ana" has access               | revoke the access of     | that "Ana" is marked "No access" |
+      | I revoked the access of "Ana"  | restore the access of    | that "Ana" has access again      |
+      | "Ana" has access               | delete character         | that "Ana" is gone               |
 
   Scenario: Removing another narrator
     Given narrator "Bia" is also in room "ABCD2345"
@@ -153,7 +152,6 @@ Feature: Narrator manages access to characters
     And I confirm
     Then "Bia" is removed from the room
     And every device of "Bia" leaves the room with "The narrator removed you from the room."
-    And entering her User ID afterwards shows "This key is no longer valid."
 
   Scenario: A removed narrator cannot come back with an earlier narrator link
     Given narrator "Bia" is also in room "ABCD2345"
@@ -183,25 +181,20 @@ Feature: Narrator manages access to characters
     Given narrator "Bia" is also in room "ABCD2345"
     And I recovered "Rui" on a new phone by entering my User ID
     Then "Bia" still has no "Remove narrator" for "Rui"
+    And my old phone stays in the room as "Rui"
 
-  Scenario: The creator's User ID is not used up by a recovery
-    Given "Rui" is open on my phone
-    When I enter my User ID of "Rui" for room "ABCD2345" on a new phone
-    Then I am in room "ABCD2345" as "Rui" on the new phone
-    And my phone stays in the room
-    And the User ID I wrote down still works
-    And I do not see a new User ID
+  Scenario: The creator who opens a narrator link is still the creator
+    Given narrator "Bia" is also in room "ABCD2345"
+    And this device holds my User ID
+    When I open a narrator link of room "ABCD2345" made by "Bia"
+    Then I am in room "ABCD2345" as "Rui", the creator
+    And no new narrator is created
+    And "Bia" still has no "Remove narrator" for "Rui"
 
-  Scenario: The creator cuts off a copied User ID
-    Given someone entered a copy of my User ID and is in the room as "Rui"
-    When I choose "New key" in the menu and confirm
-    Then the other device leaves the room with "This key is no longer valid."
-    And I stay in the room with the new User ID
-
-  Scenario: A creator who comes back through a narrator link is not protected
+  Scenario: A creator who comes back through a narrator link without their User ID is not protected
     Given narrator "Bia" is also in room "ABCD2345"
     And I lost my phone and the User ID I wrote down
-    When I join room "ABCD2345" through a narrator link made by "Bia" as "Rui"
+    When I join room "ABCD2345" through a narrator link made by "Bia" as "Rui" on a new phone
     Then I am a new narrator "Rui" in the room
     And "Bia" has "Remove narrator" for the new "Rui"
     And the old entry of "Rui" is still listed and nobody can remove it
@@ -211,15 +204,15 @@ Feature: Narrator manages access to characters
     When I remove narrator "Bia"
     Then a new narrator can join room "ABCD2345" through a narrator link
 
-  Scenario: A narrator cannot remove themselves or manage other narrators' keys
+  Scenario: A narrator cannot remove themselves or manage other narrators' access
     Given narrator "Bia" is also in room "ABCD2345"
     Then I have no "Remove narrator" for myself
-    And I have no "Revoke access" or "New key" for "Bia"
-    And I see no key date, last online or connection count for "Bia"
+    And I have no "Revoke access" or "Restore access" for "Bia"
+    And I see no joined date, last online or connection count for "Bia"
 
-  Scenario: Key changes by a narrator are slowed down, but only for that narrator
+  Scenario: Access changes by a narrator are slowed down, but only for that narrator
     Given I am narrator "Rui" in room "ABCD2345" with player "Ana"
-    And I gave or revoked keys 10 times in the last minute
-    When I give "Ana" a new key again
+    And I revoked or restored access 10 times in the last minute
+    When I revoke the access of "Ana" again
     Then I see "Too many actions. Wait a moment." ("Muitas ações seguidas. Espere um pouco.")
-    And "Ana" can still create a new User ID for herself
+    And "Ana" can still change her own User ID

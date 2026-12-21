@@ -26,10 +26,13 @@ export type ClientMsg =
       code: string;
       role: Role;
       name: string;
+      /** The device's User ID (ADR 01.06). Sent by the current client only: an unknown one joins as new (01.07). */
+      userId?: string;
+      /** A saved per-room key (or one from the previous build): an unknown one fails with key_invalid (02.08). */
       token?: string;
-      sheet?: Sheet;
+      /** With `token`: the device's User ID, which takes over that membership unless it is already in the room (01.08). */
+      adopt?: string;
       /** Narrator key, needed to join as a new narrator. */ gmKey?: string;
-      /** Only on the first join after typing a User ID this device did not hold: the key is replaced and the member's other connections are cut off. */ recover?: true;
     }
   | { t: 'sheet'; sheet: Sheet }
   | { t: 'roll'; attrs: [number, number] }
@@ -38,14 +41,18 @@ export type ClientMsg =
   | { t: 'rename'; name: string }
   /** Narrator asks for a fresh narrator invite key (replaces the previous one). */
   | { t: 'gmInvite' }
-  /** Asks who a User ID (recovery key) belongs to, without joining, before recovering with it. */
-  | { t: 'identify'; code: string; token: string }
-  /** Replaces the sender's own key; every other device using the old one is disconnected. */
-  | { t: 'renewKey' }
-  /** Narrator gives a player character a new key (shown once to that narrator). */
-  | { t: 'issueKey'; memberId: string }
-  /** Narrator locks everyone out of a player character; the character and sheet stay. */
+  /** Replaces the sender's User ID in every room it is in; every other connection using the old one is closed (03.07). */
+  | { t: 'changeId' }
+  /** Narrator locks a player character's User ID out of this room; the character and sheet stay (03.08). */
   | { t: 'revokeKey'; memberId: string }
+  /** Narrator lets a revoked player character's User ID back in (03.08). */
+  | { t: 'restoreKey'; memberId: string }
+  /** Previous build only, remove next release (02.08): asks who a key belongs to, without joining. */
+  | { t: 'identify'; code: string; token: string }
+  /** Previous build only, remove next release (02.08): handled as changeId. */
+  | { t: 'renewKey' }
+  /** Previous build only, remove next release (02.08): always refused with forbidden. */
+  | { t: 'issueKey'; memberId: string }
   | { t: 'ping' };
 
 /** Messages sent by the server. */
@@ -54,7 +61,10 @@ export type ServerMsg =
       t: 'joined';
       code: string;
       you: Member;
+      /** The key this connection joined with, in the form the server hashed (the device's ID once moved). */
       token: string;
+      /** True when this join made the membership (an ID the room did not know). */
+      created: boolean;
       keyCreatedAt: number;
       members: Member[];
       sheets: Record<string, Sheet>;
@@ -69,14 +79,18 @@ export type ServerMsg =
   | { t: 'error'; code: ErrorCode }
   | { t: 'gmInvite'; key: string }
   | { t: 'identity'; code: string; role: Role; memberId: string; name: string }
-  /** A new key, sent only to the connection that asked for it (own renewKey or a narrator's issueKey). */
+  /** The sender's new User ID after its own changeId (or renewKey), sent only to the connection that asked. */
   | { t: 'newKey'; memberId: string; token: string; keyCreatedAt: number }
-  /** Narrators only: key and presence details of each player character, keyed by member id. */
+  /** Narrators only: access and presence details of each player character, keyed by member id. */
   | { t: 'access'; members: Record<string, AccessInfo> }
   | { t: 'pong' };
 
-/** `connections` counts open connections (two tabs on one phone are two). */
+/**
+ * `connections` counts open connections (two tabs on one phone are two). `joinedAt` is what narrators see (03.09);
+ * `keyCreatedAt` is kept for tabs of the previous build (02.08).
+ */
 export interface AccessInfo {
+  joinedAt: number;
   keyCreatedAt: number;
   lastSeenAt: number;
   connections: number;
@@ -91,7 +105,11 @@ export type ErrorCode =
   | 'forbidden'
   | 'rate_limited'
   | 'narrator_key'
-  | 'key_invalid';
+  | 'key_invalid'
+  /** The User ID's membership in this room was revoked by a narrator (03.08). */
+  | 'access_revoked'
+  /** The User ID this connection used was changed by its owner on another connection (03.07). */
+  | 'id_changed';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** New rooms get 8 characters (32^8 codes); rooms created before that keep their 6. */
@@ -106,6 +124,7 @@ export const normalizeCode = (s: string) =>
     .slice(0, ROOM_CODE_LENGTH);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LOWER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HEX32 = /^[0-9a-f]{32}$/i;
 /** Keys made before User IDs were UUIDs: 24 random bytes in base64url. */
 const LEGACY_KEY = /^[A-Za-z0-9_-]{32}$/;
@@ -115,6 +134,9 @@ const LEGACY_KEY = /^[A-Za-z0-9_-]{32}$/;
  * is not a hyphenated UUID is left as it is (ADR 01.04).
  */
 export const canonicalKey = (s: string) => (UUID.test(s) ? s.toLowerCase() : s);
+
+/** True only for a User ID in its canonical form, a lowercase hyphenated UUID: the only form a new membership takes (01.06). */
+export const isUserId = (s: unknown): s is string => typeof s === 'string' && LOWER_UUID.test(s);
 
 /**
  * A User ID as the user typed it, in its canonical form, or null when it cannot be one: surrounding spaces and capitals

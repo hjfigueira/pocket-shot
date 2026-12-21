@@ -30,6 +30,11 @@ export interface RoomState {
   members: Member[];
   sheets: Record<string, Sheet>;
   rolls: RollEntry[];
+  /**
+   * Set when this join made a new player character although the device expected its own (Q15). `previous`: the
+   * device has another User ID to go back to (a typed ID found no character, S2-1).
+   */
+  notFound?: { previous: boolean };
 }
 
 /** What the shell offers a view. */
@@ -48,13 +53,15 @@ export interface RoomContext {
   share(url: string, text: string, copied: string): void;
   /** Forget the saved key, but only if it is still the one this tab joined with (another tab may play someone else now). */
   forgetSaved(): void;
+  /** Join again with the device's own User ID instead of the typed one that found no character (S2-1). */
+  usePreviousId(): void;
   /** Leave the room screen, optionally with a notice on the home screen. */
   exit(notice?: HomeNotice): void;
 }
 
 export interface RoleView {
-  /** Extra fields for 'join': players bring their local sheet, new narrators the narrator key. */
-  joinFields?(): { sheet?: Sheet; gmKey?: string };
+  /** Extra fields for 'join': new narrators bring the narrator key. */
+  joinFields?(): { gmKey?: string };
   /** After the shell stored a 'joined' message, before it renders. */
   onJoined?(m: Extract<ServerMsg, { t: 'joined' }>): void;
   /** Every server message, after the shell updated its state. */

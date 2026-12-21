@@ -20,7 +20,8 @@ export function openRoom(
   role: Role,
   name: string,
   exit: (notice?: HomeNotice) => void,
-  opts?: EnterOpts,
+  opts: EnterOpts,
+  reopen: (role: Role, opts: EnterOpts) => void,
 ) {
-  return new Room(root, code, role, name, exit, VIEWS[role], opts);
+  return new Room(root, code, role, name, exit, VIEWS[role], opts, reopen);
 }

@@ -19,6 +19,7 @@ export interface MemberRow {
   name: string;
   role: Role;
 }
+export type FoundMember = MemberRow & { revoked: boolean };
 
 /** All database access lives here, so the WebSocket layer stays about messages. */
 export class Store {
@@ -65,13 +66,16 @@ export class Store {
     this.db.prepare('UPDATE rooms SET last_entered_at = ? WHERE code = ?').run(this.now(), code);
   }
 
-  /** The member whose current key this is; revoked keys never match. A UUID matches in any case (ADR 01.04). */
-  findMemberByToken(code: string, token: string): MemberRow | undefined {
-    return this.db
-      .prepare(
-        'SELECT id, room_code, name, role FROM members WHERE room_code = ? AND token_hash = ? AND revoked_at IS NULL',
-      )
-      .get(code, hashToken(canonicalKey(token))) as MemberRow | undefined;
+  /**
+   * The member whose key (User ID) this is, revoked ones included, so a revoked ID can be told from an unknown one
+   * (ADR 01.07). A UUID matches in any case (ADR 01.04).
+   */
+  findMember(code: string, key: string): FoundMember | undefined {
+    const row = this.db
+      .prepare('SELECT id, room_code, name, role, revoked_at FROM members WHERE room_code = ? AND token_hash = ?')
+      .get(code, hashToken(canonicalKey(key))) as (MemberRow & { revoked_at: number | null }) | undefined;
+    if (!row) return undefined;
+    return { id: row.id, room_code: row.room_code, name: row.name, role: row.role, revoked: row.revoked_at !== null };
   }
 
   countMembers(code: string, role: Role): number {
@@ -112,35 +116,67 @@ export class Store {
       .run(memberId, code);
   }
 
-  /** A new member with a new key: a lowercase UUID v4, the User ID (ADR 01.04). */
-  addMember(code: string, name: string, role: Role): { member: MemberRow; token: string } {
-    const token = randomUUID();
+  /**
+   * A new member whose key is `token` (the device's User ID, or a server-made UUID for an older client). Undefined
+   * when that key already has a member in the room: two tabs of one device joining a new room at the same moment.
+   */
+  addMember(code: string, name: string, role: Role, token: string): MemberRow | undefined {
     const member: MemberRow = { id: randomUUID(), room_code: code, name, role };
-    this.db
-      .prepare(
-        'INSERT INTO members (id, room_code, token_hash, name, role, created_at, last_seen_at, key_created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      )
-      .run(member.id, code, hashToken(token), name, role, this.now(), this.now(), this.now());
-    return { member, token };
+    try {
+      this.db
+        .prepare(
+          'INSERT INTO members (id, room_code, token_hash, name, role, created_at, last_seen_at, key_created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run(member.id, code, hashToken(canonicalKey(token)), name, role, this.now(), this.now(), this.now());
+    } catch (e) {
+      if (String(e).includes('UNIQUE')) return undefined;
+      throw e;
+    }
+    return member;
   }
 
-  /** Gives the member a new key (also after a revoke); the previous key stops working. */
-  replaceKey(id: string): string {
-    const token = randomUUID();
+  /** True if this is the hash of the member's current key. */
+  hasKey(memberId: string, keyHash: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM members WHERE id = ? AND token_hash = ?').get(memberId, keyHash);
+  }
+
+  /** Moves a membership from its old per-room key to the device's User ID (ADR 01.08). */
+  adoptId(memberId: string, token: string) {
     this.db
-      .prepare('UPDATE members SET token_hash = ?, key_created_at = ?, revoked_at = NULL WHERE id = ?')
-      .run(hashToken(token), this.now(), id);
-    return token;
+      .prepare('UPDATE members SET token_hash = ?, key_created_at = ? WHERE id = ?')
+      .run(hashToken(canonicalKey(token)), this.now(), memberId);
   }
 
   /**
-   * Locks everyone out of the member; the member and sheet stay. The hash is overwritten with the hash of a key
-   * nobody holds, so the old key fails even for code that forgets to check revoked_at.
+   * Gives the member's User ID a new value in every room it is in, revoked memberships included, so they stay
+   * revoked (ADR 03.07). One transaction: either every row moves or none does. Returns the new ID and the rows.
    */
+  changeId(memberId: string): { token: string; members: { id: string; room_code: string }[] } {
+    const token = randomUUID();
+    const run = this.db.transaction(() => {
+      const row = this.db.prepare('SELECT token_hash AS h FROM members WHERE id = ?').get(memberId) as
+        { h: string } | undefined;
+      if (!row) return [];
+      const members = this.db.prepare('SELECT id, room_code FROM members WHERE token_hash = ?').all(row.h) as {
+        id: string;
+        room_code: string;
+      }[];
+      this.db
+        .prepare('UPDATE members SET token_hash = ?, key_created_at = ? WHERE token_hash = ?')
+        .run(hashToken(token), this.now(), row.h);
+      return members;
+    });
+    return { token, members: run() };
+  }
+
+  /** Shuts the member's User ID out of the room; the member, sheet and hash stay, so the ID is refused (ADR 03.08). */
   revokeKey(id: string) {
-    this.db
-      .prepare('UPDATE members SET token_hash = ?, revoked_at = ? WHERE id = ?')
-      .run(hashToken(randomBytes(24).toString('base64url')), this.now(), id);
+    this.db.prepare('UPDATE members SET revoked_at = ? WHERE id = ?').run(this.now(), id);
+  }
+
+  /** Lets a revoked member's User ID back in (ADR 03.08). */
+  restoreKey(id: string) {
+    this.db.prepare('UPDATE members SET revoked_at = NULL WHERE id = ?').run(id);
   }
 
   /** When the member's current key was made (rows written by an older build fall back to the join date). */
@@ -151,15 +187,24 @@ export class Store {
     return row?.at ?? 0;
   }
 
-  /** Key and last-seen details of the room's player characters, for narrators. */
-  accessInfo(code: string): { id: string; keyCreatedAt: number; lastSeenAt: number; revoked: boolean }[] {
+  /** Join date, key date, last-seen and revoked state of the room's player characters, for narrators. */
+  accessInfo(
+    code: string,
+  ): { id: string; joinedAt: number; keyCreatedAt: number; lastSeenAt: number; revoked: boolean }[] {
     const rows = this.db
       .prepare(
-        "SELECT id, COALESCE(key_created_at, created_at) AS keyCreatedAt, last_seen_at AS lastSeenAt, revoked_at AS revokedAt FROM members WHERE room_code = ? AND role = 'player'",
+        "SELECT id, created_at AS joinedAt, COALESCE(key_created_at, created_at) AS keyCreatedAt, last_seen_at AS lastSeenAt, revoked_at AS revokedAt FROM members WHERE room_code = ? AND role = 'player'",
       )
-      .all(code) as { id: string; keyCreatedAt: number; lastSeenAt: number; revokedAt: number | null }[];
+      .all(code) as {
+      id: string;
+      joinedAt: number;
+      keyCreatedAt: number;
+      lastSeenAt: number;
+      revokedAt: number | null;
+    }[];
     return rows.map((r) => ({
       id: r.id,
+      joinedAt: r.joinedAt,
       keyCreatedAt: r.keyCreatedAt,
       lastSeenAt: r.lastSeenAt,
       revoked: r.revokedAt !== null,

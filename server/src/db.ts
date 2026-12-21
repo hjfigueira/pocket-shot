@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS members (
 );
 CREATE INDEX IF NOT EXISTS members_room ON members(room_code);
 CREATE UNIQUE INDEX IF NOT EXISTS members_token ON members(room_code, token_hash);
+-- one User ID is the same hash in every room (ADR 01.06); changing it finds all its rows at once
+CREATE INDEX IF NOT EXISTS members_token_hash ON members(token_hash);
 
 CREATE TABLE IF NOT EXISTS sheets (
   member_id  TEXT PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,

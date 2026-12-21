@@ -1,21 +1,16 @@
-import { t, formatDate } from '../i18n';
+import { t } from '../i18n';
 import { esc, findElement } from './util';
 
 export interface KeyScreenOptions {
-  code: string;
-  name: string;
+  /** The device's User ID. */
   token: string;
-  /** When the key was made; left out when the device does not know it yet. */
-  createdAt?: number;
-  /** A key a narrator made for a player: shown once, with a hint instead of "don't share". */
-  issued?: boolean;
-  /** A key just made by recovering with a typed User ID: says the old one no longer works. */
-  recovered?: boolean;
+  /** Shown once after the device's rooms started moving to one User ID (ADR 01.08). */
+  moved?: boolean;
 }
 
 /**
- * The full-screen recovery key: room code, name, the User ID as text, key date and a warning, with Copy and Close
- * (ADR 03.06). Returns a function that closes it.
+ * The full-screen "Your User ID": the ID as text and a warning, with Copy and Close (ADR 03.06). No room code, name
+ * or date: the ID is the same in every room. Returns a function that closes it.
  */
 export function openKeyScreen(o: KeyScreenOptions): () => void {
   const L = t();
@@ -24,17 +19,11 @@ export function openKeyScreen(o: KeyScreenOptions): () => void {
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-labelledby', 'ks-title');
-  const warning = o.issued
-    ? `<p class="ks-warn">${esc(L.issuedHint(o.name))}</p><p class="ks-small">${esc(L.issuedOnce)}</p>`
-    : `<p class="ks-warn">${esc(L.keyWarn)}</p>${o.recovered ? `<p class="ks-small">${esc(L.keyRecovered)}</p>` : ''}`;
   el.innerHTML = `<div class="ks-body">
-<h2 id="ks-title">${esc(o.issued ? L.issuedTitle(o.name) : L.yourRecoveryKey)}</h2>
-<p class="ks-code">${esc(o.code)}</p>
-<p class="ks-name">${esc(o.name)}</p>
+<h2 id="ks-title">${esc(L.yourUserId)}</h2>
 <p class="ks-id" aria-label="${esc(L.userId)}">${esc(o.token)}</p>
-${o.createdAt ? `<p class="ks-date">${esc(L.keyCreated(formatDate(o.createdAt)))}</p>` : ''}
-${warning}
-<p class="ks-small">${esc(L.keyHolder(o.name))}</p>
+<p class="ks-warn">${esc(L.keyWarn)}</p>
+${o.moved ? `<p class="ks-small">${esc(L.idMoved)}</p>` : ''}
 <div class="ks-actions"><button type="button" data-a="copy">${L.copy}</button><button type="button" class="ks-close" data-a="close">${L.close}</button></div>
 <p class="ks-status" role="status"></p>
 </div>`;

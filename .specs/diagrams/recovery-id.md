@@ -1,3 +1,5 @@
+> **Superseded in part (2026-12-20):** one User ID per device replaces the per-room key flows here; see `player-id.md`.
+
 # Recovery ID: design
 
 Step 4 of the feature workflow, 2026-12-19. Inputs: `.specs/prompts/recovery-id.md` (Behaviour 1-20, Decisions incl.

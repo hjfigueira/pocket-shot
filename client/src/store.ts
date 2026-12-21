@@ -1,6 +1,7 @@
-import type { Role } from '../../shared/protocol';
+import { isUserId, type Role } from '../../shared/protocol';
 import { normalizeSheet, emptySheet, type Sheet } from '../../shared/sheet';
 import { omitKey } from './room/util';
+import { newUserId, type IdChangeMarker } from './userid';
 
 /** Everything the client keeps in localStorage. */
 const P = 'pocket-shot:';
@@ -27,6 +28,13 @@ const del = (k: string) => {
     /* see above */
   }
 };
+const delAll = (prefix: string) => {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(P + prefix)) localStorage.removeItem(k);
+  } catch {
+    /* see above */
+  }
+};
 
 export interface Profile {
   name: string;
@@ -37,12 +45,17 @@ export interface ClientSettings {
   /** When true, picking attributes shows a 3D dice overlay instead of the normal roll. */
   threeDdice: boolean;
 }
-/** A room this device has joined. `token` is the member's key; `memberId` and `keyCreatedAt` come with recovery keys. */
+/**
+ * A room this device has joined. `usesDeviceId` marks an entry that joins with the device's User ID; then `token`
+ * is a copy of that ID, kept for one release so the previous build still finds the room after a rollback (ADR 02.08).
+ * Without the flag, `token` is a per-room key from before User IDs were per device (ADR 01.08).
+ */
 export interface RoomEntry {
   code: string;
   role: Role;
   name: string;
   token?: string;
+  usesDeviceId?: true;
   lastAt: number;
   memberId?: string;
   keyCreatedAt?: number;
@@ -87,7 +100,7 @@ export const rooms = {
   /**
    * Forgets a key that stopped working, but only if it is still the one saved: another tab may already have saved
    * a newer key or another character. Keeps the narrator key unless `narratorKey` asks to forget it too (the
-   * narrator was removed), so "Join as a new character" can still join as narrator.
+   * narrator was removed), so this device can still join as a new narrator.
    */
   forgetKey: (code: string, role: Role, token: string | undefined, opts: { narratorKey?: boolean } = {}) => {
     const all = get<Record<string, RoomEntry>>('rooms', {});
@@ -112,6 +125,82 @@ export const narratorKeys = {
   },
   forget: (code: string) => set('gmkeys', omitKey(get<Record<string, string>>('gmkeys', {}), code)),
 };
+
+interface StoredUserId {
+  id: string;
+  /** The key screen showed this ID (or the user typed it), so it does not open by itself again. */
+  shown?: true;
+  /** The key screen showed the text about rooms moving to one User ID (ADR 01.08). */
+  movedShown?: true;
+}
+
+/** The ID stored by this or an earlier build; anything that is not a canonical User ID counts as none. */
+const storedUserId = (): StoredUserId | undefined => {
+  const v = get<Partial<StoredUserId> | null>('userid', null);
+  return v && isUserId(v.id) ? { id: v.id, shown: v.shown, movedShown: v.movedShown } : undefined;
+};
+
+/** The device's one User ID, used in every room and both roles (ADR 01.06). It never leaves this device but in joins. */
+export const userId = {
+  get: () => storedUserId()?.id,
+  /** The device's ID, made now if it has none. */
+  ensure: (): string => {
+    const id = storedUserId()?.id;
+    if (id) return id;
+    const made = newUserId();
+    set('userid', { id: made });
+    return made;
+  },
+  /**
+   * Makes `id` the device's ID (a typed ID that found its character, or the reply to "Change my User ID"). Every
+   * entry that joins with the device's ID gets the new value as its `token` copy (see RoomEntry).
+   */
+  save: (id: string) => {
+    set('userid', { ...storedUserId(), id, shown: true });
+    const all = get<Record<string, RoomEntry>>('rooms', {});
+    for (const e of Object.values(all)) if (e.usesDeviceId) e.token = id;
+    set('rooms', all);
+  },
+  /** Forgets the device's ID, but only if it is still `id`: another tab may already have stored a newer one. */
+  clearIf: (id: string) => {
+    if (storedUserId()?.id === id) del('userid');
+  },
+  shown: () => !!storedUserId()?.shown,
+  markShown: () => {
+    const v = storedUserId();
+    if (v) set('userid', { ...v, shown: true });
+  },
+  movedShown: () => !!storedUserId()?.movedShown,
+  markMovedShown: () => {
+    const v = storedUserId();
+    if (v) set('userid', { ...v, shown: true, movedShown: true });
+  },
+};
+
+/** The marker of a change of User ID this device asked for and is waiting to hear back about (see afterIdChanged). */
+export const idChange = {
+  begin: (from: string) => set('idchange', { from, at: Date.now() } satisfies IdChangeMarker),
+  end: () => del('idchange'),
+  read: (): IdChangeMarker | undefined => {
+    const v = get<Partial<IdChangeMarker> | null>('idchange', null);
+    return v && typeof v.from === 'string' && typeof v.at === 'number' ? { from: v.from, at: v.at } : undefined;
+  },
+};
+
+/**
+ * "Forget this User ID" (ADR 02.09): removes the device's ID and everything it holds of its rooms, narrator keys and
+ * sheet copies included. Name, role, language and settings stay; the server is not told.
+ */
+export function forgetDeviceId() {
+  del('userid');
+  del('idchange');
+  del('rooms');
+  del('gmkeys');
+  delAll('sheet:');
+}
+
+/** The storage key of the device's User ID, for tabs that listen for another tab changing it. */
+export const USER_ID_STORAGE_KEY = `${P}userid`;
 
 interface SheetCopy {
   sheet: Sheet;
@@ -145,11 +234,7 @@ export const localSheet = {
   /** Removes every copy of the room, including one left by an earlier build. */
   clearAll: (code: string) => {
     del(`sheet:${code}`);
-    try {
-      for (const k of Object.keys(localStorage)) if (k.startsWith(`${P}sheet:${code}:`)) localStorage.removeItem(k);
-    } catch {
-      /* storage blocked: nothing to remove */
-    }
+    delAll(`sheet:${code}:`);
   },
   empty: emptySheet,
 };

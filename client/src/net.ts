@@ -74,38 +74,3 @@ export class Connection {
     this.ws?.close();
   }
 }
-
-export type IdentifyReply = Extract<ServerMsg, { t: 'identity' } | { t: 'error' }>;
-
-/**
- * Asks the server who a recovery key belongs to, over a short-lived socket of its own (one question, no reconnect).
- * Rejects when the server cannot be reached within 10 s.
- */
-export function identifyKey(code: string, token: string): Promise<IdentifyReply> {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl());
-    const timer = setTimeout(() => {
-      reject(new Error('timeout'));
-      ws.close();
-    }, 10_000);
-    const ask: ClientMsg = { t: 'identify', code, token };
-    ws.onopen = () => ws.send(JSON.stringify(ask));
-    ws.onmessage = (e) => {
-      let m: ServerMsg;
-      try {
-        m = JSON.parse(e.data as string) as ServerMsg;
-      } catch {
-        return;
-      }
-      if (m.t !== 'identity' && m.t !== 'error') return;
-      clearTimeout(timer);
-      resolve(m);
-      ws.close();
-    };
-    // after a reply this does nothing: a settled promise ignores later calls
-    ws.onclose = () => {
-      clearTimeout(timer);
-      reject(new Error('closed'));
-    };
-  });
-}
