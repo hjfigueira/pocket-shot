@@ -49,15 +49,16 @@ test('with 3D dice on, picking two attributes shows the dice overlay and the but
   await phone.getByRole('button', { name: 'Pick to roll: Recollection' }).click();
   await phone.getByRole('button', { name: 'Pick to roll: Acuity' }).click();
 
-  // the dice overlay appears with five dice
+  // the dice overlay appears with a canvas the dice are drawn on
   const overlay = phone.locator('.dice3d-overlay');
   await expect(overlay).toBeVisible();
-  await expect(overlay.locator('.dice3d-die')).toHaveCount(5);
+  await expect(overlay.locator('.dice3d-canvas')).toBeVisible();
   await expect(overlay.getByRole('button', { name: 'Roll' })).toBeVisible();
 
   // the button rolls: the dice settle and the roll is broadcast
+  // (a random throw takes 2-4 s, longer where a CI machine without a GPU draws few frames)
   await overlay.getByRole('button', { name: 'Roll' }).click();
-  await expect(overlay).toBeHidden();
+  await expect(overlay).toBeHidden({ timeout: 15_000 });
   await expect(phone.locator('.rollcard').first()).toBeVisible();
 });
 

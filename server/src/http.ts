@@ -19,11 +19,14 @@ const TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-/** Sent with every response. The CSP allows only this origin plus Google Fonts, and no inline script or style. */
+/**
+ * Sent with every response. The CSP allows only this origin plus Google Fonts, and no inline script or style.
+ * 'wasm-unsafe-eval' lets the 3D dice physics (rapier, WebAssembly) run; JavaScript eval stays blocked.
+ */
 const SECURITY_HEADERS = {
   'content-security-policy': [
     "default-src 'self'",
-    "script-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data:",

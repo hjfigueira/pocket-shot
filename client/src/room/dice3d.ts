@@ -4,8 +4,12 @@ import type { RigidBody } from '@dimforge/rapier3d-compat';
 
 /** Shake detection threshold, in m/s² of acceleration (gravity included). */
 const SHAKE_START = 18;
-/** Frames all dice must be still before the roll is read (≈0.5 s at 60 fps). */
-const REST_FRAMES = 30;
+/** Seconds of dice time per physics step (Rapier's default). */
+const STEP = 1 / 60;
+/** Most dice time one drawn frame may catch up, so a paused tab does not come back to a long freeze. */
+const MAX_CATCH_UP = 0.1;
+/** Steps all dice must be still before the roll is read (0.5 s). */
+const REST_STEPS = 30;
 /** ms the settled dice stay on screen before the overlay closes. */
 const SHOW_RESULT_MS = 800;
 
@@ -134,6 +138,7 @@ export class Dice3DOverlay {
     this.rollBtn.type = 'button';
     this.rollBtn.className = 'dice3d-roll-btn';
     this.rollBtn.textContent = t().roll;
+    this.rollBtn.disabled = true; // until the physics are loaded: an earlier tap would be lost
 
     this.overlay.append(this.canvas, this.infoEl, this.rollBtn);
     document.body.append(this.overlay);
@@ -264,14 +269,14 @@ export class Dice3DOverlay {
 
     // ---------- the roll ----------
     let rolling = false;
-    let restFrames = 0;
+    let restSteps = 0;
     let frame = 0;
     let finished = false;
 
     const throwDice = () => {
       if (rolling) return;
       rolling = true;
-      restFrames = 0;
+      restSteps = 0;
       infoEl.textContent = t().rolling;
       rollBtn.classList.add('hidden');
       for (const { body } of dice) {
@@ -291,8 +296,29 @@ export class Dice3DOverlay {
       }, SHOW_RESULT_MS);
     };
 
+    const checkRest = () => {
+      if (!rolling || finished) return;
+      const still = dice.every(({ body }) => {
+        const lv = body.linvel();
+        const av = body.angvel();
+        return Math.hypot(lv.x, lv.y, lv.z) < 0.08 && Math.hypot(av.x, av.y, av.z) < 0.08;
+      });
+      restSteps = still ? restSteps + 1 : 0;
+      if (restSteps >= REST_STEPS) finish();
+    };
+
+    // physics follows the clock, not the frames: the dice fall equally fast on a slow phone and a 120 Hz screen
+    let lastTime = performance.now();
+    let behind = 0;
     const loop = () => {
-      world.step();
+      const now = performance.now();
+      behind = Math.min(behind + (now - lastTime) / 1000, MAX_CATCH_UP);
+      lastTime = now;
+      while (behind >= STEP) {
+        world.step();
+        checkRest();
+        behind -= STEP;
+      }
       for (const { body, mesh } of dice) {
         const p = body.translation();
         const r = body.rotation();
@@ -300,20 +326,6 @@ export class Dice3DOverlay {
         mesh.quaternion.set(r.x, r.y, r.z, r.w);
       }
       if (renderer) renderer.render(scene, camera);
-
-      if (rolling && !finished) {
-        const still = dice.every(({ body }) => {
-          const lv = body.linvel();
-          const av = body.angvel();
-          return Math.hypot(lv.x, lv.y, lv.z) < 0.08 && Math.hypot(av.x, av.y, av.z) < 0.08;
-        });
-        if (still) {
-          restFrames++;
-          if (restFrames >= REST_FRAMES) finish();
-        } else {
-          restFrames = 0;
-        }
-      }
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
@@ -328,6 +340,7 @@ export class Dice3DOverlay {
     window.addEventListener('devicemotion', onMotion as EventListener);
     const onRollClick = () => throwDice();
     rollBtn.addEventListener('click', onRollClick);
+    rollBtn.disabled = false;
 
     // ---------- teardown ----------
     this.teardown = () => {
