@@ -32,6 +32,11 @@ test('the menu opens from the cog button and has the 3D dice toggle', async ({ b
     return s.threeDdice;
   });
   expect(stored).toBe(true);
+
+  // narrators do not roll, so their menu has no toggle
+  await gm.getByRole('button', { name: 'Menu' }).click();
+  await expect(gm.locator('.menu')).toHaveClass(/open/);
+  await expect(gm.locator('[data-a="3ddice"]')).toHaveCount(0);
 });
 
 test('with 3D dice on, picking two attributes shows the dice overlay and the button rolls', async ({ browser }) => {

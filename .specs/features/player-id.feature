@@ -5,10 +5,11 @@ Feature: One User ID in every room
 
   This device holds one User ID and uses it for every room it joins, as player or narrator.
   A User ID has at most one character in a room, player or narrator, never both.
-  A User ID the room does not know joins it as a new character; a new player has no sheet until they press
-  "Create my character sheet" (see "Create my character sheet").
+  A User ID the room does not know joins it as a new character; a new player's sheet opens at once (see "A new
+  player's character sheet").
   When a room this device had in Recent rooms does not know its User ID, the room says
-  "Your character in this room was not found." ("Seu personagem nesta sala não foi encontrado.").
+  "Your character in this room was not found." ("Seu personagem nesta sala não foi encontrado.") and makes no sheet
+  until the player presses "Create my character sheet".
   Devices that kept one key per room from before move each room to the device's User ID the next time
   that room is opened. Nobody is logged out; the "Your User ID" screen shows once with the text
   "Your User ID is now the same in every room. Write it down. The IDs you wrote down for single rooms stop
@@ -46,11 +47,10 @@ Feature: One User ID in every room
     Then I am in room "ABCD2345" as player "Ana"
     And no narrator is created
 
-  Scenario: A narrator who joins with "Player" chosen stays a narrator
+  Scenario: A narrator who types the room code comes back as narrator
     Given this device is narrator "Rui" in room "ABCD2345"
-    When I choose "Player" on the home page, type the room code "ABCD2345" and press "Join"
+    When I type the room code "ABCD2345" on the join step and press "Join"
     Then I am in room "ABCD2345" as narrator "Rui"
-    And "I am" shows "Narrator"
     And no player is created
 
   Scenario: A narrator who opens the narrator link again is the same narrator
@@ -144,7 +144,7 @@ Feature: One User ID in every room
     And I see no error
     And opening room "ABCD2345" as player later still enters as "Ana"
 
-  Scenario: An old per-room key typed in the home field moves that room
+  Scenario: An old per-room key typed in the "User ID" field moves that room
     Given I wrote down the key of "Ana" for room "ABCD2345" before User IDs looked like "3f2a9c1e-7b4d-4e8a-9f0c-2d6b1a5e8c47"
     And this device plays "Bruno" in room "WXYZ6789"
     When I enter that key for room "ABCD2345"

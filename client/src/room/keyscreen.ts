@@ -6,6 +6,7 @@ export interface KeyScreenOptions {
   token: string;
   /** Shown once after the device's rooms started moving to one User ID (ADR 01.08). */
   moved?: boolean;
+  onClose?: () => void;
 }
 
 /**
@@ -58,6 +59,7 @@ ${o.moved ? `<p class="ks-small">${esc(L.idMoved)}</p>` : ''}
     clearTimeout(statusTimer);
     el.remove();
     removeEventListener('keydown', onKey);
+    o.onClose?.();
   };
   findElement(el, '[data-a=copy]', HTMLButtonElement).addEventListener('click', () => void copy());
   const closeButton = findElement(el, '[data-a=close]', HTMLButtonElement);

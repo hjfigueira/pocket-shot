@@ -1,8 +1,9 @@
 import { Connection } from '../net';
 import { t, setLang, onLang, rulePanels, ruleLabels, errorText, type Lang } from '../i18n';
-import { langSwitch, type HomeNotice } from '../home';
-import { rooms, profile, settings, userId, idChange, USER_ID_STORAGE_KEY } from '../store';
-import { confirmDialog } from '../dialog';
+import type { HomeNotice } from '../home';
+import { langSwitch } from '../home/parts';
+import { rooms, narratorKeys, settings, userId, idChange, USER_ID_STORAGE_KEY } from '../store';
+import { cancelDialog, confirmDialog } from '../dialog';
 import type { ClientMsg, ErrorCode, Member, Role, ServerMsg } from '../../../shared/protocol';
 import type { EnterOpts } from '../main';
 import { afterIdChanged, joinRequest, type JoinKeys } from '../userid';
@@ -41,6 +42,8 @@ export class Room {
   private legacyKey?: string;
   /** The device expected its own character here (Recent rooms or a typed ID): a new one gets the Q15 notice. */
   private expected: boolean;
+  /** This device's narrator key was refused before this join; the player is told once. */
+  private linkRefused: boolean;
   /** The saved per-room key got key_invalid: from then on this tab joins with the device's User ID (01.08). */
   private savedKeyFailed = false;
   /** Waiting for another tab of this device to store the new User ID after a change (see afterIdChanged). */
@@ -56,12 +59,13 @@ export class Room {
     private exit: (notice?: HomeNotice) => void,
     makeView: RoleViewFactory,
     opts: EnterOpts = {},
-    /** Opens the room again in the role this User ID already has there (Q14). */
+    /** Opens the room again in the role this User ID already has there (Q14), or as a player (see onError). */
     private reopen: (role: Role, opts: EnterOpts) => void = () => undefined,
   ) {
     this.typedId = opts.typedId;
     this.legacyKey = opts.legacyKey;
     this.expected = !!opts.expected;
+    this.linkRefused = !!opts.linkRefused;
     document.body.className = 'in-room';
     this.view = makeView(this.context());
     this.offLang = onLang(() => this.render());
@@ -76,7 +80,16 @@ export class Room {
     addEventListener('storage', this.onStorage);
   }
 
+  /**
+   * Sends an edit that still waits, for a user who is leaving. Not part of destroy(): once the server ended the access
+   * it refuses the edit, but this device would already have marked it as saved.
+   */
+  sendPending() {
+    this.view.sendPending?.();
+  }
+
   destroy() {
+    cancelDialog();
     this.conn?.close();
     this.offLang();
     this.offInstall();
@@ -213,7 +226,6 @@ export class Room {
     }
     // the role this User ID already has in the room wins over the one asked for (Q14)
     if (m.you.role !== this.role) {
-      profile.save({ ...profile.load(), role: m.you.role });
       this.reopen(m.you.role, { expected: true, legacyKey: moved ? undefined : this.legacyKey });
       return false;
     }
@@ -240,8 +252,17 @@ export class Room {
     } else if (m.token === userId.get() && !userId.shown()) {
       userId.markShown();
       this.showKey(m.token);
+    } else {
+      this.tellLinkRefused();
     }
     return true;
+  }
+
+  /** Says once that the narrator link did not work; the User ID screen would cover it, so it waits until that closes. */
+  private tellLinkRefused() {
+    if (!this.linkRefused) return;
+    this.linkRefused = false;
+    this.toast(t().errors.narrator_key);
   }
 
   /**
@@ -286,7 +307,15 @@ export class Room {
       return true;
     }
     if (code === 'id_changed') return this.onIdChanged();
-    if (code === 'room_not_found' || code === 'room_full' || code === 'narrator_key') {
+    // the narrator key was replaced: come in as a player, so nobody is locked out. A player join needs no key, so
+    // this happens only once.
+    if (code === 'narrator_key' && this.role === 'gm') {
+      narratorKeys.forget(this.code);
+      const { typedId, legacyKey, expected } = this;
+      this.reopen('player', { typedId, legacyKey, expected, linkRefused: true });
+      return true;
+    }
+    if (code === 'room_not_found' || code === 'room_full') {
       if (code === 'room_not_found') rooms.forget(this.code, this.role);
       this.exit(L.errors[code]);
       return true;
@@ -577,8 +606,8 @@ export class Room {
     if (!menu) return;
     const close = () => menu.classList.remove('open');
     const threeD = settings.load().threeDdice;
-    menu.innerHTML = `<p>${this.view.menuNote?.() ?? ''}</p>${langSwitch()}
-<div class="dice3d-toggle"><label><input type="checkbox" data-a="3ddice" aria-checked="${threeD}"${threeD ? ' checked' : ''}> ${L.threeDDice}<small>${L.threeDDiceHint}</small></label></div>`;
+    const diceToggle = `<div class="dice3d-toggle"><label><input type="checkbox" data-a="3ddice" aria-checked="${threeD}"${threeD ? ' checked' : ''}> ${L.threeDDice}<small>${L.threeDDiceHint}</small></label></div>`;
+    menu.innerHTML = `<p>${this.view.menuNote?.() ?? ''}</p>${langSwitch()}${this.view.rollsDice ? diceToggle : ''}`;
     menu
       .querySelectorAll<HTMLButtonElement>('[data-lang]')
       .forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang as Lang)));
@@ -598,13 +627,6 @@ export class Room {
         run: () => openRollHistory(this.root.querySelector('.modal') as HTMLElement, this.state.rolls),
       },
       ...(this.view.menuItems?.() ?? []),
-      // only where this tab plays with the device's ID: a change must never replace it with another key (step 4)
-      ...(this.playsDeviceId()
-        ? [
-            { label: L.myUserId, run: () => this.showMyId() },
-            { label: L.changeUserId, run: () => void this.askChangeId() },
-          ]
-        : []),
       ...(installMode()
         ? [
             {
@@ -616,13 +638,32 @@ export class Room {
       {
         label: L.leave,
         run: () => {
+          this.sendPending();
           this.conn?.send({ t: 'leave', deleteSheet: false });
           this.exit();
         },
       },
-      ...(this.view.leaveItems?.() ?? []),
     ];
     menu.append(...items.map((a) => this.actionButton(a, close)));
+
+    const account: Action[] = [
+      // only where this tab plays with the device's ID: a change must never replace it with another key (step 4)
+      ...(this.playsDeviceId()
+        ? [
+            { label: L.myUserId, run: () => this.showMyId() },
+            { label: L.changeUserId, run: () => void this.askChangeId() },
+          ]
+        : []),
+      ...(this.view.accountItems?.() ?? []),
+    ];
+    if (!account.length) return;
+    const group = document.createElement('div');
+    group.className = 'menu-group';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', L.myAccount);
+    group.innerHTML = `<p>${L.myAccount}</p>`;
+    group.append(...account.map((a) => this.actionButton(a, close)));
+    menu.append(group);
   }
 
   // ---------- User ID ----------
@@ -634,7 +675,7 @@ export class Room {
   /** `moved`: the first room that moved to the device's ID, so the screen also says that rooms now share it. */
   private showKey(token: string, moved = false) {
     this.closeKeyScreen?.();
-    this.closeKeyScreen = openKeyScreen({ token, moved });
+    this.closeKeyScreen = openKeyScreen({ token, moved, onClose: () => this.tellLinkRefused() });
   }
 
   /**

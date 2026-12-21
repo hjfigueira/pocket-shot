@@ -73,7 +73,7 @@ export class NarratorView implements RoleView {
     });
   }
 
-  /** A player who has not made their sheet yet (ADR 05.01). */
+  /** A player who has no sheet yet (ADR 05.02). */
   private noSheetSlide(name: string): HTMLElement {
     const w = document.createElement('article');
     w.className = 'p waiting nosheet';

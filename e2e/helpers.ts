@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * Waits until the room answered the join (the own avatar is drawn), then closes the "Your User ID" screen if it
@@ -10,31 +10,55 @@ export async function entered(page: Page): Promise<void> {
   if (await screen.isVisible()) await closeKeyScreen(page);
 }
 
-/** Fills the home screen and creates a room as narrator; returns the room code. */
-export async function createRoom(page: Page, name: string): Promise<string> {
+/** On the name step: types the name, or "Visitor" when none is given and the field is empty, and continues. */
+export async function continueWithName(page: Page, name?: string): Promise<void> {
+  const field = page.getByLabel('Your name');
+  if (name) await field.fill(name);
+  else if (!(await field.inputValue())) await field.fill('Visitor');
+  await page.getByRole('button', { name: 'Continue' }).click();
+}
+
+/** Opens the app and goes on to the join step. */
+export async function openJoinStep(page: Page, name?: string): Promise<void> {
   await page.goto('/');
-  await page.getByLabel('Your name').fill(name);
+  await continueWithName(page, name);
+  await page.getByRole('button', { name: 'Join a room' }).click();
+}
+
+/** Opens the app and goes on to the create step. */
+export async function openCreateStep(page: Page, name?: string): Promise<void> {
+  await page.goto('/');
+  await continueWithName(page, name);
+  await page.getByRole('button', { name: 'Create a room' }).click();
+}
+
+/** "Join" on the join step; exact, because "Join a room" contains it too. */
+export const joinButton = (page: Page) => page.getByRole('button', { name: 'Join', exact: true });
+export const createButton = (page: Page) => page.getByRole('button', { name: 'Create room', exact: true });
+
+/** Walks the steps and creates a room as narrator; returns the room code. */
+export async function createRoom(page: Page, name: string): Promise<string> {
+  await openCreateStep(page, name);
   await page.getByText('Narrator', { exact: true }).click();
-  await page.getByRole('button', { name: 'Create room' }).click();
+  await createButton(page).click();
   await entered(page);
   const chip = await page.locator('.codechip').innerText();
   return chip.replace(/\s+/g, '').slice(-8);
 }
 
-/**
- * Joins a room as a player from the home screen with this device's User ID. A new player has no sheet; unless
- * `sheet: false`, "Create my character sheet" is pressed so the sheet and the roll buttons are there.
- */
-export async function joinAsPlayer(page: Page, code: string, name: string, o: { sheet?: boolean } = {}) {
-  await page.goto('/');
-  await page.getByLabel('Your name').fill(name);
-  await page.getByText('Player', { exact: true }).click();
+/** Opens "I already have a User ID" on the join step, if it is closed, and returns the User ID field. */
+export async function openUserId(page: Page): Promise<Locator> {
+  const box = page.locator('.uidbox');
+  if (!(await box.evaluate((el: HTMLDetailsElement) => el.open))) await box.locator('summary').click();
+  return page.locator('#uid');
+}
+
+/** Joins a room this device has not been narrator of, from the join step and with this device's User ID. */
+export async function joinAsPlayer(page: Page, code: string, name: string) {
+  await openJoinStep(page, name);
   await page.getByLabel('Room code').fill(code);
-  await page.getByRole('button', { name: 'Join' }).click();
+  await joinButton(page).click();
   await entered(page);
-  if (o.sheet === false) return;
-  const create = page.getByRole('button', { name: 'Create my character sheet' });
-  if (await create.isVisible()) await create.click();
   await expect(page.getByRole('button', { name: 'Pick to roll: Recollection' })).toBeAttached();
 }
 
@@ -45,7 +69,7 @@ export async function closeKeyScreen(page: Page): Promise<void> {
   await expect(screen).toBeHidden();
 }
 
-/** The User ID this device holds (what its key screen shows and its home field is filled with). */
+/** The User ID this device holds (what its key screen shows and the join step's field is filled with). */
 export async function userIdOf(page: Page): Promise<string> {
   const id = await page.evaluate(
     () => (JSON.parse(localStorage.getItem('pocket-shot:userid') ?? '{}') as { id?: string }).id ?? '',
@@ -54,14 +78,12 @@ export async function userIdOf(page: Page): Promise<string> {
   return id;
 }
 
-/** Types a room code and a User ID on the home screen and presses Join (with a name, which a join always needs). */
-export async function joinWithId(page: Page, code: string, id: string, name = 'Visitor'): Promise<void> {
-  await page.goto('/');
-  const nameField = page.getByLabel('Your name');
-  if (!(await nameField.inputValue())) await nameField.fill(name);
+/** Types a room code and a User ID on the join step and presses Join. */
+export async function joinWithId(page: Page, code: string, id: string, name?: string): Promise<void> {
+  await openJoinStep(page, name);
   await page.getByLabel('Room code').fill(code);
-  await page.getByLabel('User ID').fill(id);
-  await page.getByRole('button', { name: 'Join' }).click();
+  await (await openUserId(page)).fill(id);
+  await joinButton(page).click();
 }
 
 /**

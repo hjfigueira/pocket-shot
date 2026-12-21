@@ -1,44 +1,29 @@
-Pocket Shot — architecture decision records
+Pocket Shot — decisions in force. File: .specs/adr/<id>-*.md · Template: .specs/adr/_template.md
 
-Each line: id, decision, file in .specs/adr/. Template: .specs/adr/_template.md
-"was" names the long ADR (before 2026-12-19 split) a decision came from; "new" marks ADRs written after it.
-"Superseded by NN.NN" marks a decision that no longer holds; read the newer one.
+01 Identity
+   01.05  A key travels only inside WebSocket messages
+   01.06  One User ID per device, the same in every room
+   01.07  An ID the room does not know joins it as new
+   01.08  Saved per-room keys move to the device's ID on the next visit
+02 Recovery
+   02.06  Recovering is typing the ID; it is never used up
+   02.07  The home field holds the device's ID; another ID switches the device
+   02.08  Tabs of the previous build keep working one release
+   02.09  A device can forget its User ID
+03 Access
+   03.04  Access details go to narrators only
+   03.05  Delete and remove keep `kick` on the wire
+   03.06  A key is shown as text with Copy; no QR, print, share
+   03.07  Only the owner changes their ID, in every room
+   03.08  Revoke keeps the hash; Restore access undoes it
+   03.09  Narrators see when a character joined, not the key date
+04 Creator
+   04.01  The room's first narrator is recorded as creator
+   04.02  The creator cannot be removed; removals reset links
+05 Sheets
+   05.02  A new player's sheet opens on joining, unless a character was not found
+06 Home
+   06.01  Each home step has its own address; Back works
 
-01 Identity — who a member is
-   01.01  The recovery key is the member token                 01.01-identity-key-is-the-member-token.md       was 0001  Superseded by 01.04
-   01.02  A key travels only in the URL fragment                01.02-identity-key-only-in-url-fragment.md      was 0001  Superseded by 01.05
-   01.03  A key that no longer works fails, never creates       01.03-identity-stale-key-fails.md               was 0004  Superseded by 01.07
-   01.04  The key is the member token, a UUID v4 (User ID)      01.04-identity-key-is-a-uuid.md                 new   Superseded by 01.06
-   01.05  A key travels only inside WebSocket messages          01.05-identity-key-only-in-websocket-messages.md new  Accepted
-   01.06  One User ID per device, the same in every room        01.06-identity-one-user-id-per-device.md        new   Accepted
-   01.07  An ID the room does not know joins it as new          01.07-identity-unknown-id-joins.md              new   Accepted
-   01.08  Saved per-room keys move to the device's ID           01.08-identity-per-room-keys-move-on-next-visit.md new Accepted
-
-02 Recovery — getting a character back on a new device
-   02.01  Ask who a key belongs to before joining               02.01-recovery-identify-before-join.md          was 0003  Superseded by 02.08
-   02.02  A recovery link works once                            02.02-recovery-links-are-single-use.md          was 0005  Superseded by 02.04
-   02.03  The room creator's key is not used up                 02.03-recovery-creator-key-is-reusable.md       was 0005  Superseded by 02.06
-   02.04  A recovery by typed User ID works once                02.04-recovery-by-typed-id-is-single-use.md     new   Superseded by 02.06
-   02.05  The home User ID field decides new, return, recover   02.05-recovery-user-id-field-on-home.md         new   Superseded by 02.07
-   02.06  Recovering is typing the ID; it is never used up      02.06-recovery-typing-the-id-never-uses-it-up.md new  Accepted
-   02.07  The home field holds the device's ID; another switches 02.07-recovery-home-field-holds-the-device-id.md new Accepted
-   02.08  Tabs of the previous build keep working one release   02.08-recovery-previous-build-tabs-keep-working.md new Accepted
-   02.09  A device can forget its User ID                       02.09-recovery-a-device-can-forget-its-id.md       new Accepted
-
-03 Access — narrators managing keys and characters
-   03.01  Revocation lives on the members row                   03.01-access-revoke-on-the-members-row.md       was 0002  Superseded by 03.08
-   03.02  Key age is stored; last online and connections not    03.02-access-key-age-and-last-online.md         was 0002  Superseded by 03.09
-   03.03  How a new key is made and handed over                 03.03-access-new-key-messages.md                was 0001, 0003  Superseded by 03.07
-   03.04  Access details go to narrators only                   03.04-access-details-for-narrators-only.md      was 0003
-   03.05  Delete and remove keep `kick` on the wire             03.05-access-delete-and-remove-use-kick.md      was 0003
-   03.06  A key is shown as text with Copy; no QR, print, share 03.06-access-key-shown-as-text-with-copy.md     new   Accepted
-   03.07  Only the owner changes their ID, in every room        03.07-access-only-the-owner-changes-the-id.md   new   Accepted
-   03.08  Revoke keeps the hash; Restore access undoes it       03.08-access-revoke-keeps-the-hash.md           new   Accepted
-   03.09  Narrators see when a character joined, not key date   03.09-access-narrators-see-joined-date.md       new   Accepted
-
-04 Creator — the room's protected narrator
-   04.01  The room's first narrator is recorded as creator      04.01-creator-first-narrator-is-recorded.md     was 0006
-   04.02  The creator cannot be removed; removals reset links   04.02-creator-cannot-be-removed.md              was 0006
-
-05 Sheets — a player's character sheet
-   05.01  A player's sheet is made when the player asks         05.01-sheets-made-by-the-player.md              new   Accepted
+Superseded (do not read): 01.01 by 01.04 · 01.02 by 01.05 · 01.03 by 01.07 · 01.04 by 01.06 · 02.01 by 02.08 ·
+02.02 by 02.04 · 02.03 by 02.06 · 02.04 by 02.06 · 02.05 by 02.07 · 03.01 by 03.08 · 03.02 by 03.09 · 03.03 by 03.07 · 05.01 by 05.02

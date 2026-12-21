@@ -14,6 +14,8 @@ Feature: My User ID: see it, copy it, change it
   It opens by itself only after the device made its User ID on its very first join, after "Change my User ID",
   and once after this device's rooms move to one User ID (see "One User ID in every room").
   Otherwise it opens from the menu item "My User ID" ("Meu ID do usuário").
+  In the menu, "My User ID", "Change my User ID" and, for players, "Leave and delete my sheet" are together under the
+  label "My account" ("Minha conta"); "Leave room" is not. Without any of these items the label is hidden.
   "Change my User ID" ("Trocar meu ID do usuário") makes a new ID for all my rooms at once; the old one stops
   working in every room, on other devices and wherever it is written down.
   All texts exist in Portuguese and English.
@@ -93,7 +95,7 @@ Feature: My User ID: see it, copy it, change it
   Scenario Outline: Every member sees "My User ID" and "Change my User ID" in the menu
     Given I am in room "ABCD2345" as <role> "<name>"
     When I open the menu
-    Then I see "My User ID" and "Change my User ID"
+    Then I see "My User ID" and "Change my User ID" under "My account"
     And I see no "Recovery key" or "New key"
 
     Examples:
@@ -106,12 +108,13 @@ Feature: My User ID: see it, copy it, change it
     And the room could not move to this device's User ID yet
     When I open the menu
     Then I do not see "My User ID" or "Change my User ID"
+    And "My account" holds only "Leave and delete my sheet"
 
   Scenario: The menu in Portuguese
     Given the app language is Portuguese
     And I am in room "ABCD2345" as "Ana"
     When I open the menu
-    Then I see "Meu ID do usuário" and "Trocar meu ID do usuário"
+    Then I see "Meu ID do usuário", "Trocar meu ID do usuário" and "Sair e apagar minha ficha" under "Minha conta"
 
   Scenario: Seeing my User ID again from the menu
     Given I am in room "ABCD2345" as "Ana"
@@ -174,11 +177,11 @@ Feature: My User ID: see it, copy it, change it
     Then the second and third tabs reconnect by themselves with the new User ID
     And they do not show "Your User ID was changed on another device. Type the new one to continue."
 
-  Scenario: Other devices connected with the old User ID are sent to the home page
+  Scenario: Other devices connected with the old User ID are sent to the join step
     Given "Ana" is open on my phone and on my tablet
     When I choose "Change my User ID" on my phone and confirm
     Then my tablet leaves the room
-    And it shows the home page with "Your User ID was changed on another device. Type the new one to continue."
+    And it shows the join step with "Your User ID was changed on another device. Type the new one to continue."
     And its "User ID" field is empty
 
   Scenario: The other-device message in Portuguese

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canonicalKey, isUserId, parseUserId } from '../../shared/protocol.js';
-import { afterIdChanged, joinRequest, newUserId, readUserIdField } from '../../client/src/userid.js';
+import { afterIdChanged, joinRequest, newUserId, readUserIdField, refreshField } from '../../client/src/userid.js';
 
 const ID = '3f2a9c1e-7b4d-4e8a-9f0c-2d6b1a5e8c47';
 const OTHER = '0b1c2d3e-4f50-4617-8899-aabbccddeeff';
@@ -106,6 +106,23 @@ describe('joinRequest (one-user-id: which keys a join carries)', () => {
       token: OLD_KEY,
       adopt: ID,
     }));
+});
+
+describe('refreshField (home-user-id: another tab changed the User ID; home-steps: what I typed is kept)', () => {
+  const field = (value: string, shown: string, fromLink = false) => ({ value, shown, fromLink });
+
+  it('a field the user left alone follows the device ID, and still means the device', () => {
+    const refreshed = refreshField(field(ID, ID), OTHER);
+    expect(refreshed).toEqual(field(OTHER, OTHER));
+    expect(readUserIdField(refreshed.value, refreshed.shown, OTHER, refreshed.fromLink)).toEqual({ t: 'device' });
+  });
+  it('is empty once the device forgot its ID', () =>
+    expect(refreshField(field(ID, ID), undefined)).toEqual(field('', '')));
+  it.each([
+    ['typed', field(OTHER, ID)],
+    ['cleared', field('', ID)],
+    ['from an old link', field(OLD_KEY, OLD_KEY, true)],
+  ])('a value that was %s stays', (_how, kept) => expect(refreshField(kept, OTHER)).toEqual(kept));
 });
 
 describe('afterIdChanged (recovery-key: other tabs follow, other devices go home)', () => {

@@ -1,20 +1,11 @@
 # NN.NN Title: the decision in a few words
 
-Status: Proposed | Accepted | Superseded by NN.NN · Date: YYYY-MM-DD · Feature: <feature>
+Status: Proposed | Accepted | Superseded by NN.NN · Date: YYYY-MM-DD
 
-**Context.** Two or three sentences: the problem and the force that makes it a decision.
+**Decision.** What we do, in one to three sentences.
 
-**Decision.**
-- What we do, one rule per bullet (at most five).
+**Why.** The problem, and what we accept by choosing this.
 
-**Consequences.**
-- What gets easier, what gets harder, what we accept (at most three).
+**Rejected.** The best alternative and why not, in one line.
 
-**Rejected.**
-- Alternative: why not, in one line (at most three).
-
-<!--
-Rules: one decision per file, readable in under a minute (about 200 words). Name the file
-`NN.NN-area-short-title.md` after its place in `.specs/ADR.index` and add it there. Never rewrite an
-accepted decision: write a new ADR and mark the old one "Superseded by NN.NN".
--->
+<!-- 100 words at most, one decision per file. Never rewrite an accepted decision: write a new ADR and mark the old one. -->

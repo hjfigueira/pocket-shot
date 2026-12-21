@@ -2,7 +2,7 @@ import { createSheet, type SheetView, setSheetSettings } from '../sheet';
 import { t } from '../i18n';
 import { rooms, localSheet, settings } from '../store';
 import { emptySheet, type Sheet } from '../../../shared/sheet';
-import type { ServerMsg } from '../../../shared/protocol';
+import type { Member, ServerMsg } from '../../../shared/protocol';
 import type { RoleView, RoomContext, Slide, Action } from './view';
 import { esc } from './util';
 import { Dice3DOverlay } from './dice3d';
@@ -10,9 +10,11 @@ import { Dice3DOverlay } from './dice3d';
 /**
  * Player: edits their own sheet (saved locally first, synced to the server) and picks attributes to roll.
  * The local copy is kept per character, so unsent edits are only ever sent as that character's sheet.
- * A character without a sheet sees "Create my character sheet" instead, and cannot roll (ADR 05.01).
+ * A character without a sheet gets one on joining. Only where the room did not find the character this device
+ * expected, the player sees "Create my character sheet" instead, and cannot roll until then (ADR 05.02).
  */
 export class PlayerView implements RoleView {
+  readonly rollsDice = true;
   private sheet?: SheetView;
   private sendTimer?: number;
   private diceOverlay = new Dice3DOverlay();
@@ -34,6 +36,28 @@ export class PlayerView implements RoleView {
     }
     const sheet = state.sheets[m.you.id];
     if (sheet) localSheet.save(code, m.you.id, sheet, false);
+    else if (!state.notFound) this.sendFirstSheet(m.you);
+  }
+
+  /**
+   * Makes the sheet of a character that joined without one. When it cannot be sent, nothing is kept: as an unsent edit
+   * it would later replace a sheet another device made meanwhile. The next join tries again.
+   */
+  private sendFirstSheet(me: Member) {
+    const { state, code } = this.ctx;
+    const sheet = this.firstSheet(me);
+    if (!this.ctx.send({ t: 'sheet', sheet })) return;
+    state.sheets[me.id] = sheet;
+    localSheet.save(code, me.id, sheet, false);
+  }
+
+  /** This device's copy, if another tab made one or the room never got it; else an empty sheet with the name. */
+  private firstSheet(me: Member): Sheet {
+    const copy = localSheet.load(this.ctx.code, me.id);
+    if (copy) return copy.sheet;
+    const sheet = emptySheet();
+    sheet.f.name = me.name;
+    return sheet;
   }
 
   onMessage(m: ServerMsg) {
@@ -52,19 +76,19 @@ export class PlayerView implements RoleView {
     const s = state.me ? state.sheets[state.me.id] : localSheet.load(code, this.joiningAs())?.sheet;
     if (!s) {
       this.sheet = undefined;
-      return [{ label: L.sheet, el: state.me ? this.noSheetCard() : this.connectingCard() }];
+      return [{ label: L.sheet, el: state.notFound ? this.notFoundCard(state.notFound) : this.connectingCard() }];
     }
     setSheetSettings(() => settings.load());
     this.sheet = createSheet(s, {
       onChange: (x) => this.changed(x),
       onRoll: (a, b) => {
-        this.flush();
+        this.sendPending();
         if (!this.ctx.send({ t: 'roll', attrs: [a, b] })) this.ctx.toast(L.offline);
       },
       onRoll3D: (a, b) => {
         this.diceOverlay
           .show(() => {
-            this.flush();
+            this.sendPending();
             this.ctx.send({ t: 'roll', attrs: [a, b] });
           })
           .catch(() => this.diceOverlay.hide());
@@ -73,19 +97,18 @@ export class PlayerView implements RoleView {
     return [{ label: L.sheet, el: this.sheet.el }];
   }
 
-  /** Where the sheet would be: the not-found notice when it applies (Q15) and the button that makes the sheet. */
-  private noSheetCard(): HTMLElement {
-    const L = t(),
-      notFound = this.ctx.state.notFound;
+  /** Where the sheet would be: the not-found notice (Q15) and the button that makes the sheet. */
+  private notFoundCard({ previous }: { previous: boolean }): HTMLElement {
+    const L = t();
     const card = document.createElement('article');
     card.className = 'p waiting nosheet';
-    card.innerHTML = `<div>${notFound ? `<p class="nf" role="status">${esc(L.notFoundHere)}</p>` : ''}${notFound?.previous ? `<button type="button" class="secondary" data-a="previous">${esc(L.usePreviousId)}</button>` : ''}<button type="button" class="primary" data-a="create">${esc(L.createSheet)}</button></div>`;
+    card.innerHTML = `<div><p class="nf" role="status">${esc(L.notFoundHere)}</p>${previous ? `<button type="button" class="secondary" data-a="previous">${esc(L.usePreviousId)}</button>` : ''}<button type="button" class="primary" data-a="create">${esc(L.createSheet)}</button></div>`;
     card.querySelector('[data-a=create]')?.addEventListener('click', () => this.createSheet());
     card.querySelector('[data-a=previous]')?.addEventListener('click', () => this.ctx.usePreviousId());
     return card;
   }
 
-  /** Before the first 'joined' on a device without a local copy: nothing to show yet. */
+  /** No sheet to show yet: before the first 'joined', or when the connection dropped before the sheet was made. */
   private connectingCard(): HTMLElement {
     const card = document.createElement('article');
     card.className = 'p waiting';
@@ -93,12 +116,11 @@ export class PlayerView implements RoleView {
     return card;
   }
 
-  /** An empty sheet with the character's name. Saved locally first, so a press while offline is sent on reconnect. */
+  /** "Create my character sheet". Saved locally first, so a press while offline is sent on reconnect. */
   private createSheet() {
     const { state, code } = this.ctx;
     if (!state.me) return;
-    const sheet = emptySheet();
-    sheet.f.name = state.me.name;
+    const sheet = this.firstSheet(state.me);
     state.sheets[state.me.id] = sheet;
     localSheet.save(code, state.me.id, sheet, true);
     if (this.ctx.send({ t: 'sheet', sheet })) localSheet.save(code, state.me.id, sheet, false);
@@ -117,7 +139,7 @@ export class PlayerView implements RoleView {
     return [{ label: t().clearTemp, run: () => this.sheet?.clearTemporary() }];
   }
 
-  leaveItems(): Action[] {
+  accountItems(): Action[] {
     return [
       {
         label: t().leaveDelete,
@@ -142,11 +164,14 @@ export class PlayerView implements RoleView {
     state.sheets[state.me.id] = s;
     localSheet.save(code, state.me.id, s, true);
     clearTimeout(this.sendTimer);
-    this.sendTimer = window.setTimeout(() => this.flush(), 250);
+    this.sendTimer = window.setTimeout(() => this.sendPending(), 250);
   }
 
-  /** Sends a pending sheet edit now, so a roll right after it uses the new scores (the server handles messages in order). */
-  private flush() {
+  /**
+   * Sends a pending sheet edit now: a roll right after it uses the new scores (the server handles messages in order), and
+   * leaving the room does not lose it.
+   */
+  sendPending() {
     clearTimeout(this.sendTimer);
     this.sendTimer = undefined;
     const me = this.ctx.state.me;

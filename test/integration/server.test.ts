@@ -1090,6 +1090,14 @@ describe('clientIp', () => {
   });
 });
 
+describe('app addresses', () => {
+  it.each(['/start', '/join', '/new', '/r/ABCD2345'])('%s answers with the app', async (path) => {
+    const r = await fetch(`http://${base}${path}`);
+    expect(r.status).toBe(200);
+    expect(await r.text()).toContain('<title>t</title>');
+  });
+});
+
 describe('health check', () => {
   const health = async (path = '/healthz') => {
     const r = await fetch(`http://${base}${path}`);

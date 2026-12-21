@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { closeKeyScreen, createRoom, entered, joinAsPlayer, joinWithId, userIdOf } from './helpers.js';
+import {
+  closeKeyScreen,
+  createButton,
+  createRoom,
+  entered,
+  joinAsPlayer,
+  joinWithId,
+  openCreateStep,
+  userIdOf,
+} from './helpers.js';
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -16,10 +25,9 @@ test("a device's very first join shows its User ID as text with the warning, Cop
     viewport: { width: 360, height: 640 },
   });
   const page = await context.newPage();
-  await page.goto('/');
-  await page.getByLabel('Your name').fill('Rui');
+  await openCreateStep(page, 'Rui');
   await page.getByText('Narrator', { exact: true }).click();
-  await page.getByRole('button', { name: 'Create room' }).click();
+  await createButton(page).click();
   const screen = page.locator('.keyscreen');
   await expect(screen.getByRole('heading')).toHaveText('Your User ID');
   await expect(
@@ -53,8 +61,10 @@ test('a new device that joins as a player sees its User ID once, in Portuguese t
   await page.goto('/');
   await page.getByRole('button', { name: 'PT' }).click();
   await page.getByLabel('Seu nome').fill('Ana');
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Entrar numa sala' }).click();
   await page.getByLabel('Código da sala').fill(code);
-  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   const screen = page.locator('.keyscreen');
   await expect(screen.getByRole('heading')).toHaveText('Seu ID do usuário');
   await expect(
@@ -126,7 +136,7 @@ test('changing my User ID: the warning, the new ID, other tabs follow, other dev
   await closeKeyScreen(first);
   expect(await userIdOf(first)).toBe(newId);
 
-  // the other device leaves with the notice and an empty field
+  // the other device goes to the join step with the notice and an empty field
   await expect(
     tablet.getByText('Your User ID was changed on another device. Type the new one to continue.'),
   ).toBeVisible();

@@ -14,7 +14,7 @@ export function newUserId(random: (bytes: Uint8Array) => Uint8Array = (b) => cry
 }
 
 /**
- * What "Join" on the home screen does with the User ID field (ADR 02.07):
+ * What "Join" on the join step does with the User ID field (ADR 02.07):
  * - `device`: the device's own ID (an empty field, the value as it was shown, or the device's ID typed differently);
  * - `invalid`: cannot be a User ID, nothing is sent;
  * - `typed`: another person's User ID, kept by the device only once it finds a character (S2-1);
@@ -40,6 +40,23 @@ export function readUserIdField(
   if (untouched && fromLink) return { t: 'legacy', key };
   if (untouched || key === device) return { t: 'device' };
   return isUserId(key) ? { t: 'typed', id: key } : { t: 'legacy', key };
+}
+
+/** The User ID field: its value, what it was filled with, and whether that came from an old `#k=` link. */
+export interface UserIdField {
+  value: string;
+  shown: string;
+  fromLink: boolean;
+}
+
+/**
+ * The field when it is drawn again: one the user left alone follows the device's ID, which another tab may have
+ * changed. `value` and `shown` change together, or the old ID would read as another person's (ADR 02.07).
+ */
+export function refreshField(field: UserIdField, device: string | undefined): UserIdField {
+  if (field.fromLink || field.value !== field.shown) return field;
+  const id = device ?? '';
+  return { value: id, shown: id, fromLink: false };
 }
 
 /** The keys a 'join' carries: the device's (or a typed) User ID, or a per-room key that moves to the device's ID. */

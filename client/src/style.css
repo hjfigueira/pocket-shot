@@ -74,6 +74,63 @@ html:has(body.home) {
   padding: 10px 12px;
   margin: 0 0 16px;
 }
+/* takes the focus on a step change so that it is announced; it is not a control, so it has no frame */
+.step-title {
+  display: block;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  font: 700 22px/1.2 var(--sans);
+  letter-spacing: 0.01em;
+  white-space: normal;
+  outline: 0;
+}
+.back {
+  display: block;
+  min-height: 44px;
+  margin: -12px 0 4px;
+  padding: 0 16px 0 0;
+  border: 0;
+  background: none;
+  color: #000;
+  font: 500 14px/1 var(--mono);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.back::before {
+  content: '‹ ' / '';
+}
+.name-line {
+  margin: -6px 0 18px;
+  color: #555;
+  overflow-wrap: anywhere;
+}
+.choice {
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  margin-bottom: 12px;
+  padding: 14px;
+  border: 1.5px solid #000;
+  background: #fff;
+  color: #000;
+  text-align: left;
+  cursor: pointer;
+}
+.choice:active {
+  background: #000;
+  color: #fff;
+}
+.choice b {
+  display: block;
+  font: 600 20px/1.2 var(--sans);
+  text-transform: uppercase;
+}
+.choice small {
+  display: block;
+  margin-top: 6px;
+  font: 400 14px/1.3 var(--sans);
+}
 .fieldset {
   display: block;
   margin-bottom: 16px;
@@ -102,9 +159,19 @@ html:has(body.home) {
 .fieldset input:focus {
   border-bottom-width: 3px;
 }
-/* home: the User ID field under the room code; 14 px mono fits a 36-character UUID on a 360 px phone */
+/* join step: "I already have a User ID" under the room code */
+.uidbox {
+  margin: 0 0 12px;
+}
+.uidbox summary {
+  padding: 12px 0;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+}
+/* 14 px mono fits a 36-character UUID on a 360 px phone */
 .uidfield {
-  margin: 12px 0 0;
+  margin: 4px 0 0;
 }
 #uid {
   font: 600 14px/1 var(--mono);
@@ -188,20 +255,9 @@ html:has(body.home) {
 .primary:active {
   opacity: 0.85;
 }
-.sep {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 18px 0;
-  color: #555;
-  font: 500 12px/1 var(--mono);
-  text-transform: uppercase;
-}
-.sep::before,
-.sep::after {
-  content: '';
-  flex: 1;
-  border-top: 1px dashed #999;
+.primary:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .joinbtn {
   width: 100%;
@@ -215,7 +271,10 @@ html:has(body.home) {
   margin: 10px 0 0;
 }
 .recent {
-  margin-top: 20px;
+  margin-bottom: 20px;
+}
+.recent h2 {
+  border: 0;
 }
 .recent ul {
   list-style: none;
@@ -246,6 +305,7 @@ html:has(body.home) {
 .recent .go span {
   color: #555;
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 .recent .x {
   width: 44px;
@@ -447,6 +507,13 @@ nav .dots button.who.off {
 }
 .menu .lang {
   margin: 2px 0;
+}
+.menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid #000;
 }
 .toast {
   position: fixed;
@@ -696,7 +763,7 @@ html:has(body.home) {
   font-size: 0.85rem;
 }
 
-/* home: round buttons under the User ID field (install, app QR) and the full-screen overlay they open */
+/* name step: round buttons at the bottom (install, app QR) and the full-screen overlay they open */
 .fabs {
   display: flex;
   justify-content: center;

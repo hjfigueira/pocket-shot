@@ -60,6 +60,8 @@ export interface RoomContext {
 }
 
 export interface RoleView {
+  /** The role rolls dice, so its menu has the 3D dice setting. */
+  readonly rollsDice?: boolean;
   /** Extra fields for 'join': new narrators bring the narrator key. */
   joinFields?(): { gmKey?: string };
   /** After the shell stored a 'joined' message, before it renders. */
@@ -74,12 +76,14 @@ export interface RoleView {
   menuNote?(): string;
   /** Menu entries after "Share" and "Rolls". */
   menuItems?(): Action[];
-  /** Menu entries after "Leave room". */
-  leaveItems?(): Action[];
+  /** Menu entries at the end of "My account". */
+  accountItems?(): Action[];
   /** Buttons in a member's popover. */
   memberActions?(m: Member): Action[];
   /** Extra HTML in a member's popover, under the role line (already escaped). */
   memberInfo?(m: Member): string;
+  /** Sends an edit still waiting to be sent, because the user is leaving the room. */
+  sendPending?(): void;
   destroy?(): void;
 }
 

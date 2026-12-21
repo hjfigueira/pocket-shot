@@ -5,7 +5,7 @@ Feature: 3D dice
 
   The bottom menu button is a cog. The menu holds a "3D dice" toggle ("Dados 3D" in Portuguese)
   with the hint "Selecting shows 3D dice." ("Ao selecionar, mostra dados 3D."). The choice is kept
-  on this device.
+  on this device. Narrators do not roll, so their menu has no toggle.
   When the toggle is on and a player picks the two attributes to roll, five 3D dice appear on a
   glass layer over the sheet, at rest. Shaking the device spins the dice; when the shaking stops,
   the dice settle on their faces and the roll is broadcast to the room like a classic roll.
@@ -27,6 +27,10 @@ Feature: 3D dice
   Scenario: The 3D dice toggle is in the menu
     When I open the menu
     Then I see the "3D dice" toggle with the hint "Selecting shows 3D dice."
+
+  Scenario: Narrators have no toggle
+    When narrator "Rui" opens the menu
+    Then he does not see the "3D dice" toggle
 
   Scenario: The toggle in Portuguese
     Given the app language is Portuguese

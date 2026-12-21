@@ -13,5 +13,5 @@ test('the app QR opens full screen and closes with Escape', async ({ page }) => 
 test('switching the language translates the home screen', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'PT' }).click();
-  await expect(page.getByRole('button', { name: 'Criar sala' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continuar' })).toBeVisible();
 });

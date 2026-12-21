@@ -3,12 +3,18 @@ Feature: Install and app QR buttons on the home page
   I want quick buttons to install the app and to show its QR code
   So that I can keep it on my phone and people at the table can open it without typing the address
 
-  Both are round buttons under the "User ID" field, which sits directly below the room code field.
+  Both are round buttons on the name step, the first step of the home page (see "Home screen in steps").
+  No other step shows them.
 
   Scenario: The QR button is always there
     When I open the home page
-    Then I see a round "Show app QR" button under the "User ID" field
+    Then I see a round "Show app QR" button under "Continue"
     And no QR code is shown
+
+  Scenario: The round buttons are on the name step only
+    Given this browser can install the app
+    When I go on to the choice, join and create steps
+    Then I do not see "Show app QR" or "Install app" on any of them
 
   Scenario: Showing the QR code
     Given I am on the home page
@@ -19,7 +25,7 @@ Feature: Install and app QR buttons on the home page
   Scenario: Scanning it opens the home page
     Given the app QR code is shown
     When someone scans it
-    Then the home page opens on their device
+    Then the name step opens on their device
     And it does not join any room
 
   Scenario Outline: Closing the QR code
