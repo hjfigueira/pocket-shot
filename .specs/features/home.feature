@@ -17,6 +17,7 @@ Feature: Home screen
   Scenario: Opening the User ID
     When I open the User ID line
     Then I see my whole User ID in a field, "Copy" and "Forget this User ID"
+    And the "?" beside the line explains what the User ID is for
 
   Scenario: Forgetting the User ID
     When I choose "Forget this User ID" and confirm
@@ -25,7 +26,7 @@ Feature: Home screen
   Scenario: One box at a time
     Given "Join a room" is open
     When I press "Create a room"
-    Then I see the choice between "Narrator" and "Player"
+    Then I see the choice between "Narrator" and "Player", each with a short description
     And I no longer see the room code field
 
   Scenario: Joining a room for the first time

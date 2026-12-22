@@ -10,9 +10,9 @@ import { homeToast } from './parts';
 export function renderCreate(box: HTMLElement, ctx: HomeContext) {
   const L = t();
   const { form } = ctx;
-  const role = (value: Role, label: string) =>
-    `<label class="role"><input type="radio" name="role" value="${value}"${form.role === value ? ' checked' : ''}><span>${label}</span></label>`;
-  box.innerHTML = `<div class="roles" role="radiogroup" aria-label="${L.createAs}">${role('gm', L.gm)}${role('player', L.player)}</div>
+  const role = (value: Role, label: string, hint: string) =>
+    `<label class="role"><input type="radio" name="role" value="${value}"${form.role === value ? ' checked' : ''}><span><b>${label}</b><small>${hint}</small></span></label>`;
+  box.innerHTML = `<div class="roles" role="radiogroup" aria-label="${L.createAs}">${role('gm', L.gm, L.gmHint)}${role('player', L.player, L.playerHint)}</div>
 <button type="button" class="primary" id="create"${ctx.waiting ? ' disabled' : ''}>${L.createRoom}</button>`;
 
   box.querySelectorAll<HTMLInputElement>('.role input').forEach((input) =>

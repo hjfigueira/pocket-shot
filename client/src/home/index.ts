@@ -95,7 +95,7 @@ ${notice ? `<div class="notice" role="alert"><p>${esc(notice)}</p></div>` : ''}
   part('.brand h1').focus({ preventScroll: true });
 }
 
-/** The two square boxes; the open one is marked and has its content below them. */
+/** The two boxes; the open one is marked and has its content below them. */
 function renderBoxes(box: HTMLElement, ctx: HomeContext) {
   const L = t();
   const { form } = ctx;

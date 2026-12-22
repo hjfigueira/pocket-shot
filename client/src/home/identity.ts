@@ -14,7 +14,9 @@ export function renderIdentity(box: HTMLElement, ctx: HomeContext) {
   // the field holds the device's one User ID (ADR 02.07), unless the user changed it
   form.uid = refreshField(form.uid, userId.ensure());
   box.innerHTML = `<label class="fieldset"><span>${L.yourName}</span><input id="nm" maxlength="40" autocomplete="nickname" placeholder="${L.yourNamePh}" value="${esc(form.name)}"></label>
-<button type="button" class="id-line" id="idline" aria-expanded="${form.idOpen}">${L.userId} <span>${esc(shortId(form))}</span></button>
+<div class="id-row"><button type="button" class="id-line" id="idline" aria-expanded="${form.idOpen}">${L.userId} <span>${esc(shortId(form))}</span></button>
+<button type="button" class="tip-button" id="idtip" aria-label="${L.whatIsThis}" aria-describedby="idtip-text" aria-expanded="false"><span>?</span></button>
+<p class="tip" id="idtip-text" role="tooltip">${L.keyWarn}</p></div>
 ${form.idOpen ? idDetails(form) : ''}`;
 
   const nameInput = findElement(box, '#nm', HTMLInputElement);
@@ -25,6 +27,7 @@ ${form.idOpen ? idDetails(form) : ''}`;
     renderIdentity(box, ctx);
     findElement(box, '#idline', HTMLButtonElement).focus();
   });
+  bindTip(findElement(box, '#idtip', HTMLButtonElement));
   if (!form.idOpen) return;
 
   const uidInput = findElement(box, '#uid', HTMLInputElement);
@@ -34,6 +37,20 @@ ${form.idOpen ? idDetails(form) : ''}`;
   });
   findElement(box, '#copyid', HTMLButtonElement).addEventListener('click', () => void copyId(form, uidInput));
   findElement(box, '#forgetid', HTMLButtonElement).addEventListener('click', () => void forgetId(ctx));
+}
+
+/** A mouse shows the tip by pointing at it (see style.css). A finger cannot point, so a tap opens it and the next closes it. */
+function bindTip(button: HTMLButtonElement) {
+  const close = () => button.setAttribute('aria-expanded', 'false');
+  button.addEventListener('click', () => {
+    if (button.getAttribute('aria-expanded') === 'true') return;
+    button.setAttribute('aria-expanded', 'true');
+    // later, so that the tap that opens it does not close it
+    setTimeout(() => document.addEventListener('click', close, { once: true }));
+  });
+  button.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') close();
+  });
 }
 
 /** The ID in the field; an empty field stands for the device's own (ADR 02.07). */

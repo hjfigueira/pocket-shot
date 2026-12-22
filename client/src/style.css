@@ -102,8 +102,8 @@ html:has(body.home) {
   gap: 10px;
 }
 .box {
-  aspect-ratio: 1;
-  padding: 14px;
+  min-height: 84px;
+  padding: 12px;
   border: 1.5px solid #000;
   background: #fff;
   color: #000;
@@ -135,11 +135,20 @@ html:has(body.home) {
   opacity: 0;
 }
 .role span {
-  display: grid;
-  place-items: center;
-  height: 46px;
+  display: block;
+  height: 100%;
+  min-height: 92px;
+  padding: 14px;
   border: 1.5px solid #000;
-  font: var(--text-strong);
+}
+.role b {
+  display: block;
+  margin-bottom: 4px;
+  font: var(--text-title);
+}
+.role small {
+  display: block;
+  font: var(--text-small);
 }
 .role input:checked + span {
   background: #000;
@@ -176,9 +185,12 @@ html:has(body.home) {
 .fieldset #uid {
   font: var(--text-code-small);
 }
+.id-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
 .id-line {
-  display: block;
-  width: 100%;
   min-height: 44px;
   padding: 0;
   border: 0;
@@ -198,6 +210,50 @@ html:has(body.home) {
 }
 .id-line[aria-expanded='true']::after {
   content: '▴';
+}
+.tip-button {
+  display: grid;
+  place-items: center end;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #000;
+  cursor: pointer;
+}
+.tip-button span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid #000;
+  border-radius: 50%;
+  font: var(--text-label);
+}
+.tip {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  left: 0;
+  right: 0;
+  display: none;
+  margin: 0;
+  padding: 10px 12px;
+  background: #000;
+  color: #fff;
+  font: var(--text-small);
+}
+.tip-button[aria-expanded='true'] + .tip,
+.tip-button:focus-visible + .tip {
+  display: block;
+}
+/* a phone keeps "hover" after a tap, which would leave the tip open */
+@media (hover: hover) {
+  .tip-button:hover + .tip {
+    display: block;
+  }
 }
 .id-actions {
   display: flex;

@@ -93,17 +93,40 @@ test('one box at a time; a second tap closes it', async ({ page }) => {
   await expect(codeField(page)).toHaveCount(0);
   await expect(page.getByRole('radiogroup', { name: 'Create as' }).getByRole('radio')).toHaveCount(2);
   await expect(page.getByRole('radio', { name: 'Narrator' })).toBeChecked();
+  await expect(page.locator('.role small')).toHaveText([
+    'Sees every player’s sheet.',
+    'Sees and edits only their own sheet.',
+  ]);
 
   await box(page, 'Create a room').click();
   await expectHome(page);
   await expect(page.getByRole('radio')).toHaveCount(0);
 });
 
+test('the "?" beside the User ID explains it, and the next tap closes it', async ({ page }) => {
+  await page.goto('/');
+  const help = page.getByRole('button', { name: 'What is this?' });
+  const tip = page.getByRole('tooltip');
+  await expect(tip).toBeHidden();
+  await help.tap();
+  await expect(tip).toContainText('This ID opens all your rooms.');
+  await page.getByRole('heading', { level: 1 }).tap();
+  await expect(tip).toBeHidden();
+  await help.tap();
+  await expect(tip).toBeVisible();
+  await help.tap();
+  await expect(tip).toBeHidden();
+  // it does not open the User ID line
+  await expect(page.locator('#uid')).toHaveCount(0);
+});
+
 test('the boxes in Portuguese', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'PT', exact: true }).click();
   await page.getByRole('button', { name: 'Criar uma sala' }).click();
-  await expect(page.getByRole('radiogroup', { name: 'Criar como' })).toHaveText('NarradorJogador');
+  await expect(page.getByRole('radiogroup', { name: 'Criar como' })).toHaveText(
+    'NarradorVê as fichas de todos os jogadores.JogadorVê e edita só a própria ficha.',
+  );
   await page.getByRole('button', { name: 'Criar sala', exact: true }).click();
   await expect(page.locator('.home-toast')).toHaveText('Escreva seu nome para continuar.');
   await page.getByRole('button', { name: 'Entrar numa sala' }).click();
@@ -591,7 +614,7 @@ test('an untouched User ID follows a change made in another tab', async ({ brows
 for (const role of ['Narrator', 'Player'] as const)
   test(`creating a room as ${role}`, async ({ page }) => {
     await openCreateBox(page, 'Bia');
-    await page.locator('.role', { hasText: role }).click();
+    await page.locator('.role').getByText(role, { exact: true }).click();
     await createButton(page).click();
     await entered(page);
     await expect(me(page)).toHaveAttribute('aria-label', `Bia (${role}, online)`);
@@ -608,7 +631,7 @@ test('a player who created the room invites its narrator, until one joins', asyn
     });
   });
   await openCreateBox(page, 'Bia');
-  await page.locator('.role', { hasText: 'Player' }).click();
+  await page.locator('.role').getByText('Player', { exact: true }).click();
   await createButton(page).click();
   await entered(page);
   const invite = page.getByRole('button', { name: 'Invite the narrator' });
