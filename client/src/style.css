@@ -2,6 +2,23 @@
 :root {
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
   --sans: 'IBM Plex Sans Condensed', 'Arial Narrow', sans-serif;
+
+  /*
+   * Every text style of the app; other rules pick one of these and never set a font themselves.
+   * --sans is for all text. --mono is only for what people copy or compare: room codes, User IDs and scores.
+   * Capitals are only for the app name and the printed sheet.
+   */
+  --text-brand: 700 28px/1.1 var(--sans);
+  --text-title: 700 20px/1.2 var(--sans);
+  --text-body: 400 16px/1.4 var(--sans);
+  --text-strong: 600 16px/1.3 var(--sans); /* main buttons, choices, what the user types */
+  --text-small: 400 14px/1.4 var(--sans); /* hints and details */
+  --text-label: 600 14px/1.3 var(--sans); /* field names, list titles, smaller buttons */
+  --text-tiny: 600 12px/1.2 var(--sans); /* badges and initials */
+  --text-code: 600 16px/1.3 var(--mono);
+  --text-code-small: 600 14px/1.3 var(--mono);
+  --text-code-big: 600 28px/1.1 var(--mono);
+  --code-spacing: 0.12em;
 }
 #app {
   height: 100%;
@@ -18,8 +35,8 @@ button {
   border: 1px solid #000;
   background: #fff;
   color: #000;
-  font: 500 12px/1 var(--mono);
   cursor: pointer;
+  font: var(--text-label);
 }
 .lang button + button {
   margin-left: -1px;
@@ -45,8 +62,8 @@ html:has(body.home) {
   max-width: 460px;
   margin: 0 auto;
   padding: calc(18px + env(safe-area-inset-top)) 18px 40px;
-  font: 400 16px/1.4 var(--sans);
   color: #000;
+  font: var(--text-body);
 }
 .brand {
   display: flex;
@@ -59,14 +76,13 @@ html:has(body.home) {
 }
 .brand h1 {
   margin: 0;
-  font: 700 30px/1.05 var(--sans);
+  font: var(--text-brand);
   text-transform: uppercase;
-  letter-spacing: 0.01em;
 }
 .brand p {
   margin: 4px 0 0;
   color: #555;
-  font-size: 14px;
+  font: var(--text-small);
 }
 .notice {
   border: 1.5px solid #000;
@@ -80,10 +96,11 @@ html:has(body.home) {
   margin: 0 0 12px;
   padding: 0;
   border: 0;
-  font: 700 22px/1.2 var(--sans);
-  letter-spacing: 0.01em;
   white-space: normal;
   outline: 0;
+  font: var(--text-title);
+  text-transform: none;
+  letter-spacing: normal;
 }
 .back {
   display: block;
@@ -93,9 +110,8 @@ html:has(body.home) {
   border: 0;
   background: none;
   color: #000;
-  font: 500 14px/1 var(--mono);
-  text-transform: uppercase;
   cursor: pointer;
+  font: var(--text-label);
 }
 .back::before {
   content: '‹ ' / '';
@@ -123,13 +139,12 @@ html:has(body.home) {
 }
 .choice b {
   display: block;
-  font: 600 20px/1.2 var(--sans);
-  text-transform: uppercase;
+  font: var(--text-strong);
 }
 .choice small {
   display: block;
   margin-top: 6px;
-  font: 400 14px/1.3 var(--sans);
+  font: var(--text-small);
 }
 .fieldset {
   display: block;
@@ -139,22 +154,22 @@ html:has(body.home) {
 .roles legend,
 .recent h2 {
   display: block;
-  font: 500 12px/1.5 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   margin-bottom: 4px;
   padding: 0;
+  font: var(--text-label);
+  text-transform: none;
+  letter-spacing: normal;
 }
 .fieldset input {
   width: 100%;
   height: 46px;
   border: 0;
   border-bottom: 1.5px solid #000;
-  font: 600 20px/1 var(--sans);
   padding: 0 2px;
   background: transparent;
   border-radius: 0;
   outline: 0;
+  font: var(--text-strong);
 }
 .fieldset input:focus {
   border-bottom-width: 3px;
@@ -165,34 +180,32 @@ html:has(body.home) {
 }
 .uidbox summary {
   padding: 12px 0;
-  font-size: 14px;
-  line-height: 20px;
   cursor: pointer;
+  font: var(--text-label);
 }
-/* 14 px mono fits a 36-character UUID on a 360 px phone */
+/* the small code style fits a 36-character UUID on a 360 px phone */
 .uidfield {
   margin: 4px 0 0;
 }
 #uid {
-  font: 600 14px/1 var(--mono);
+  font: var(--text-code-small);
 }
 .uid-hint {
   margin: 4px 0 0;
-  font-size: 13px;
   color: #555;
+  font: var(--text-small);
 }
 .uid-forget {
   padding: 8px 0;
   border: 0;
   background: none;
-  font: inherit;
-  font-size: 13px;
   text-decoration: underline;
   cursor: pointer;
+  font: var(--text-small);
 }
 #code {
-  font-family: var(--mono);
-  letter-spacing: 0.18em;
+  font: var(--text-code);
+  letter-spacing: var(--code-spacing);
   text-transform: uppercase;
 }
 .roles {
@@ -219,15 +232,13 @@ html:has(body.home) {
 }
 .role b {
   display: block;
-  font: 600 18px/1.2 var(--sans);
-  text-transform: uppercase;
+  font: var(--text-strong);
 }
 .role small {
   display: block;
   margin-top: 4px;
   color: #555;
-  font-size: 13px;
-  line-height: 1.3;
+  font: var(--text-small);
 }
 .role input:checked + span {
   background: #000;
@@ -247,10 +258,8 @@ html:has(body.home) {
   border: 0;
   background: #000;
   color: #fff;
-  font: 600 16px/1 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   cursor: pointer;
+  font: var(--text-strong);
 }
 .primary:active {
   opacity: 0.85;
@@ -267,8 +276,12 @@ html:has(body.home) {
 .err {
   min-height: 22px;
   color: #000;
-  font-weight: 600;
   margin: 10px 0 0;
+  font: var(--text-label);
+}
+/* on the name step the list follows the button */
+.primary + .recent {
+  margin-top: 28px;
 }
 .recent {
   margin-bottom: 20px;
@@ -299,21 +312,21 @@ html:has(body.home) {
   font: inherit;
 }
 .recent .go b {
-  font: 600 16px/1 var(--mono);
-  letter-spacing: 0.12em;
+  font: var(--text-code);
+  letter-spacing: var(--code-spacing);
 }
 .recent .go span {
   color: #555;
-  font-size: 14px;
   overflow-wrap: anywhere;
+  font: var(--text-small);
 }
 .recent .x {
   width: 44px;
   border: 0;
   background: none;
-  font-size: 16px;
   cursor: pointer;
   color: #555;
+  font: var(--text-body);
 }
 
 /* ---------- room ---------- */
@@ -335,19 +348,18 @@ body.in-room #app {
   height: 32px;
   border: 1px solid #000;
   background: #fff;
-  font: 600 13px/1 var(--mono);
-  letter-spacing: 0.12em;
   padding: 0 9px;
   display: flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
+  font: var(--text-code-small);
+  letter-spacing: var(--code-spacing);
 }
 .codechip small {
-  font: 500 9px/1 var(--mono);
-  letter-spacing: 0.04em;
   color: #555;
-  text-transform: uppercase;
+  font: var(--text-tiny);
+  letter-spacing: normal;
 }
 .avatars {
   flex: 1;
@@ -369,13 +381,13 @@ body.in-room #app {
   border: 1.5px solid #000;
   background: #000;
   color: #fff;
-  font: 600 12px/1 var(--mono);
   display: grid;
   place-items: center;
   cursor: pointer;
   position: relative;
   padding: 0;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  font: var(--text-tiny);
 }
 .av.off {
   background: #fff;
@@ -404,7 +416,7 @@ body.in-room #app {
   padding: 6px 10px;
   background: #000;
   color: #fff;
-  font: 500 12px/1.3 var(--sans);
+  font: var(--text-small);
 }
 .conn.show {
   display: block;
@@ -432,17 +444,19 @@ nav .dots button.who.off {
   text-align: center;
 }
 .p.waiting .w-title {
-  font: 700 1.6rem/1.2 var(--sans);
-  text-transform: uppercase;
   margin: 0 0 0.6rem;
+  font: var(--text-title);
+  text-transform: none;
+  letter-spacing: normal;
 }
 .p.waiting p {
   margin: 0 0 0.8rem;
   color: #555;
+  font: var(--text-small);
 }
 .p.nosheet .nf {
   color: #000;
-  font-weight: 600;
+  font: var(--text-strong);
 }
 .p.nosheet .primary,
 .p.nosheet .secondary {
@@ -456,16 +470,15 @@ nav .dots button.who.off {
   border: 1.5px solid #000;
   background: #fff;
   color: #000;
-  font: 600 13px/1 var(--mono);
-  text-transform: uppercase;
   cursor: pointer;
+  font: var(--text-label);
 }
 .p.waiting .bigcode {
-  font: 600 2.6rem/1 var(--mono);
-  letter-spacing: 0.18em;
   color: #000;
   border: 2px solid #000;
   padding: 0.7rem 1rem;
+  font: var(--text-code-big);
+  letter-spacing: var(--code-spacing);
 }
 .p.ro .st output {
   border: 1px solid #000;
@@ -480,8 +493,8 @@ nav .dots button.who.off {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font: 400 14px/1.35 var(--sans);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  font: var(--text-small);
 }
 .pop[hidden] {
   display: none;
@@ -489,16 +502,19 @@ nav .dots button.who.off {
 .pop p {
   margin: 0 0 2px;
 }
+.pop b {
+  font: var(--text-label);
+}
 .pop small {
   color: #555;
+  font: var(--text-small);
 }
 .pop button {
   height: 40px;
   border: 1px solid #000;
   background: #fff;
-  font: 500 12px/1 var(--mono);
-  text-transform: uppercase;
   cursor: pointer;
+  font: var(--text-label);
 }
 .pop button.warn,
 .menu button.warn {
@@ -507,6 +523,10 @@ nav .dots button.who.off {
 }
 .menu .lang {
   margin: 2px 0;
+}
+.menu .lang button {
+  padding: 0;
+  text-align: center;
 }
 .menu-group {
   display: flex;
@@ -525,10 +545,10 @@ nav .dots button.who.off {
   background: #000;
   color: #fff;
   padding: 9px 14px;
-  font: 500 13px/1.3 var(--sans);
   max-width: calc(100% - 32px);
   transition: 0.2s;
   z-index: 9;
+  font: var(--text-small);
 }
 .toast.show {
   opacity: 1;
@@ -546,10 +566,10 @@ nav .dots button.who.off {
   background: #000;
   color: #fff;
   padding: 9px 14px;
-  font: 500 13px/1.3 var(--sans);
   max-width: calc(100% - 32px);
   transition: 0.2s;
   z-index: 9;
+  font: var(--text-small);
 }
 .home-toast.show {
   opacity: 1;
@@ -574,11 +594,11 @@ nav .dots button.who.off {
   background: #fff;
   border: 2px solid #000;
   padding: 8px 10px;
-  font: 400 13px/1.3 var(--sans);
   color: #000;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
   cursor: pointer;
   animation: rin 0.22s ease-out;
+  font: var(--text-small);
 }
 .rollcard.out {
   opacity: 0;
@@ -604,16 +624,15 @@ nav .dots button.who.off {
   margin-bottom: 4px;
 }
 .rh b {
-  font: 600 14px/1.2 var(--sans);
+  font: var(--text-label);
 }
 .rh small {
   color: #777;
-  font: 400 11px/1 var(--mono);
+  font: var(--text-tiny);
 }
 .rh strong {
   margin-left: auto;
-  font: 600 16px/1 var(--mono);
-  text-transform: uppercase;
+  font: var(--text-strong);
 }
 .ra {
   display: flex;
@@ -624,9 +643,7 @@ nav .dots button.who.off {
   border-top: 1px dotted #ccc;
 }
 .ra > span:first-child {
-  font: 500 11px/1.2 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
+  font: var(--text-label);
 }
 .ra small {
   color: #777;
@@ -641,9 +658,9 @@ nav .dots button.who.off {
   height: 20px;
 }
 .rd em {
-  font-style: normal;
   color: #777;
-  font-size: 11px;
+  font: var(--text-tiny);
+  font-style: normal;
 }
 .modal {
   position: fixed;
@@ -676,18 +693,17 @@ nav .dots button.who.off {
 }
 .mbox h2 {
   margin: 0;
-  font: 600 14px/1 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font: var(--text-title);
+  text-transform: none;
+  letter-spacing: normal;
 }
 .mbox header button {
   height: 36px;
   border: 1px solid #000;
   background: #fff;
-  font: 500 12px/1 var(--mono);
-  text-transform: uppercase;
   padding: 0 12px;
   cursor: pointer;
+  font: var(--text-label);
 }
 .mlist {
   overflow: auto;
@@ -698,12 +714,7 @@ nav .dots button.who.off {
 }
 .mlist p {
   color: #555;
-  font: 400 14px/1.4 var(--sans);
-}
-/* English attribute names are longer */
-html[lang='en'] .bx .ah b {
-  font-size: 0.66rem;
-  letter-spacing: -0.02em;
+  font: var(--text-small);
 }
 html[lang='en'] .fd {
   grid-template-columns: 3.4rem 1fr;
@@ -723,9 +734,6 @@ html[lang='en'] .pos::after {
 }
 html[lang='en'] .pos::before {
   left: calc(3.6rem - 3px);
-}
-html[lang='en'] .wp li {
-  font-size: 1rem;
 }
 .p.ro .roll,
 .p.ro .st button {
@@ -771,9 +779,9 @@ html:has(body.home) {
   margin: 0 auto;
 }
 .pop.codepop .pcode {
-  font: 600 18px/1 var(--mono);
-  letter-spacing: 0.18em;
   margin: 2px 0 0;
+  font: var(--text-code);
+  letter-spacing: var(--code-spacing);
 }
 .p.waiting .w-qr {
   width: min(17rem, 85%);
@@ -781,7 +789,7 @@ html:has(body.home) {
 }
 .p.waiting .w-qr p {
   margin: 0.4rem 0 0;
-  font-size: 0.85rem;
+  font: var(--text-small);
 }
 
 /* name step: round buttons at the bottom (install, app QR) and the full-screen overlay they open */
@@ -789,7 +797,7 @@ html:has(body.home) {
   display: flex;
   justify-content: center;
   gap: 10px;
-  margin-top: 6px;
+  margin-top: 28px;
 }
 .fab {
   width: 44px;
@@ -802,7 +810,6 @@ html:has(body.home) {
   place-items: center;
   padding: 0;
   cursor: pointer;
-  font: 600 18px/1 var(--mono);
 }
 .fab svg {
   width: 22px;
@@ -838,8 +845,8 @@ html:has(body.home) {
 }
 .ov-text {
   margin: 1rem 0 0;
-  font: 400 16px/1.4 var(--sans);
   color: #333;
+  font: var(--text-body);
 }
 
 /* home notice */
@@ -859,7 +866,7 @@ html:has(body.home) {
 }
 .mtext {
   margin: 0 0 14px;
-  font: 400 16px/1.4 var(--sans);
+  font: var(--text-body);
 }
 .mactions {
   display: flex;
@@ -872,9 +879,8 @@ html:has(body.home) {
   border: 1px solid #000;
   background: #fff;
   color: #000;
-  font: 500 12px/1 var(--mono);
-  text-transform: uppercase;
   cursor: pointer;
+  font: var(--text-label);
 }
 .mactions button.ok {
   background: #000;
@@ -896,7 +902,7 @@ html:has(body.home) {
   margin: 0 auto;
   padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
   text-align: center;
-  font: 400 15px/1.4 var(--sans);
+  font: var(--text-body);
 }
 .ks-body h2 {
   border: 0;
@@ -904,8 +910,9 @@ html:has(body.home) {
   display: block;
   white-space: normal;
   margin: 0 0 12px;
-  font: 700 20px/1.2 var(--sans);
-  text-transform: uppercase;
+  font: var(--text-title);
+  text-transform: none;
+  letter-spacing: normal;
 }
 .ks-body p {
   margin: 6px 0;
@@ -915,18 +922,18 @@ html:has(body.home) {
   margin: 12px 0;
   padding: 10px 8px;
   border: 1.5px dashed #000;
-  font: 600 15px/1.4 var(--mono);
   overflow-wrap: anywhere;
   user-select: all;
+  font: var(--text-code);
 }
 .ks-warn {
   border: 2px solid #000;
   padding: 8px 10px;
-  font-weight: 600;
+  font: var(--text-strong);
 }
 .ks-small {
   color: #555;
-  font-size: 13px;
+  font: var(--text-small);
 }
 .ks-actions {
   display: flex;
@@ -940,9 +947,8 @@ html:has(body.home) {
   border: 1.5px solid #000;
   background: #fff;
   color: #000;
-  font: 600 13px/1 var(--mono);
-  text-transform: uppercase;
   cursor: pointer;
+  font: var(--text-label);
 }
 .ks-actions .ks-close {
   background: #000;
@@ -950,14 +956,14 @@ html:has(body.home) {
 }
 .ks-status {
   min-height: 1.4em;
-  font-weight: 600;
+  font: var(--text-label);
 }
 
 /* narrator: access details in a player's card */
 .minfo {
   margin: 0 0 2px;
-  font-size: 13px;
   color: #333;
+  font: var(--text-small);
 }
 .minfo .no-access {
   display: inline-block;
@@ -965,8 +971,7 @@ html:has(body.home) {
   padding: 1px 6px;
   background: #000;
   color: #fff;
-  font: 600 11px/1.4 var(--mono);
-  text-transform: uppercase;
+  font: var(--text-tiny);
 }
 
 /* ---------- 3D dice overlay ---------- */
@@ -991,10 +996,10 @@ html:has(body.home) {
   left: 0;
   right: 0;
   margin: 0;
-  font: 500 14px/1.4 var(--sans);
   color: #333;
   text-align: center;
   pointer-events: none;
+  font: var(--text-body);
 }
 .dice3d-roll-btn {
   position: absolute;
@@ -1007,10 +1012,8 @@ html:has(body.home) {
   border-radius: 8px;
   background: #000;
   color: #fff;
-  font: 600 14px/1 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   cursor: pointer;
+  font: var(--text-strong);
 }
 .dice3d-roll-btn.hidden {
   display: none;
