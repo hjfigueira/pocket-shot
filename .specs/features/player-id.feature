@@ -49,7 +49,7 @@ Feature: One User ID in every room
 
   Scenario: A narrator who types the room code comes back as narrator
     Given this device is narrator "Rui" in room "ABCD2345"
-    When I type the room code "ABCD2345" on the join step and press "Join"
+    When I type the room code "ABCD2345" and press "Join"
     Then I am in room "ABCD2345" as narrator "Rui"
     And no player is created
 

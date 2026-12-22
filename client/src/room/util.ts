@@ -22,3 +22,17 @@ export function findElement<T extends Element>(root: ParentNode, selector: strin
 export function omitKey<T>(record: Record<string, T>, key: string): Record<string, T> {
   return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
 }
+
+/**
+ * Copies `text`; false when the browser cannot. The clipboard exists only on secure pages (not plain http on a LAN),
+ * and the browser may refuse it.
+ */
+export async function copyText(text: string): Promise<boolean> {
+  if (!isSecureContext) return false;
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}

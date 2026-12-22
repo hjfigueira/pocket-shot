@@ -17,14 +17,15 @@ Pocket Shot — decisions in force. File: .specs/adr/<id>-*.md · Template: .spe
    03.07  Only the owner changes their ID, in every room
    03.08  Revoke keeps the hash; Restore access undoes it
    03.09  Narrators see when a character joined, not the key date
+   03.10  Only narrators change a role; never their own or the creator's
 04 Creator
    04.01  The room's first narrator is recorded as creator
    04.02  The creator cannot be removed; removals reset links
 05 Sheets
    05.02  A new player's sheet opens on joining, unless a character was not found
 06 Home
-   06.01  Each home step has its own address; Back works
-   06.02  Each step asks the name itself; /return holds the User ID (changes parts of 06.01)
+   06.03  One home screen: name and User ID, then Create a room and Join a room; room links show it for that room
 
 Superseded (do not read): 01.01 by 01.04 · 01.02 by 01.05 · 01.03 by 01.07 · 01.04 by 01.06 · 02.01 by 02.08 ·
-02.02 by 02.04 · 02.03 by 02.06 · 02.04 by 02.06 · 02.05 by 02.07 · 03.01 by 03.08 · 03.02 by 03.09 · 03.03 by 03.07 · 05.01 by 05.02
+02.02 by 02.04 · 02.03 by 02.06 · 02.04 by 02.06 · 02.05 by 02.07 · 03.01 by 03.08 · 03.02 by 03.09 · 03.03 by 03.07 · 05.01 by 05.02 ·
+06.01 by 06.03 · 06.02 by 06.03

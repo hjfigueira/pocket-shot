@@ -21,6 +21,14 @@ export interface MemberRow {
 }
 export type FoundMember = MemberRow & { revoked: boolean };
 
+const foundMember = (row: MemberRow & { revoked_at: number | null }): FoundMember => ({
+  id: row.id,
+  room_code: row.room_code,
+  name: row.name,
+  role: row.role,
+  revoked: row.revoked_at !== null,
+});
+
 /** All database access lives here, so the WebSocket layer stays about messages. */
 export class Store {
   constructor(
@@ -74,8 +82,7 @@ export class Store {
     const row = this.db
       .prepare('SELECT id, room_code, name, role, revoked_at FROM members WHERE room_code = ? AND token_hash = ?')
       .get(code, hashToken(canonicalKey(key))) as (MemberRow & { revoked_at: number | null }) | undefined;
-    if (!row) return undefined;
-    return { id: row.id, room_code: row.room_code, name: row.name, role: row.role, revoked: row.revoked_at !== null };
+    return row && foundMember(row);
   }
 
   countMembers(code: string, role: Role): number {
@@ -215,6 +222,11 @@ export class Store {
     this.db.prepare('UPDATE members SET name = ? WHERE id = ?').run(name, id);
   }
 
+  /** Changes the member's role. The sheet stays, out of sight while the member is a narrator (ADR 03.10). */
+  setRole(id: string, role: Role) {
+    this.db.prepare('UPDATE members SET role = ? WHERE id = ?').run(role, id);
+  }
+
   seen(id: string) {
     this.db.prepare('UPDATE members SET last_seen_at = ? WHERE id = ?').run(this.now(), id);
   }
@@ -228,6 +240,14 @@ export class Store {
   getMember(id: string): MemberRow | undefined {
     return this.db.prepare('SELECT id, room_code, name, role FROM members WHERE id = ?').get(id) as
       MemberRow | undefined;
+  }
+
+  /** A member of this room, with the revoked state; undefined for a member of another room. */
+  findMemberInRoom(code: string, id: string): FoundMember | undefined {
+    const row = this.db
+      .prepare('SELECT id, room_code, name, role, revoked_at FROM members WHERE room_code = ? AND id = ?')
+      .get(code, id) as (MemberRow & { revoked_at: number | null }) | undefined;
+    return row && foundMember(row);
   }
 
   removeMember(id: string) {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createRoom, entered, joinAsPlayer, joinWithId, openJoinStep } from './helpers.js';
+import { createRoom, entered, joinAsPlayer, joinWithId, openJoinBox } from './helpers.js';
 
 const WRONG_ID = '0b1c2d3e-4f50-4617-8899-aabbccddeeff';
 
@@ -19,7 +19,7 @@ test("a new player's sheet opens on joining, narrators see it live, and it is ke
   await phone.getByRole('button', { name: 'Pick to roll: Acuity' }).click();
   await expect(narrator.locator('.rollcard').first()).toBeVisible();
 
-  await openJoinStep(phone);
+  await openJoinBox(phone);
   await phone.locator('.recent .go').first().click();
   await entered(phone);
   await expect(phone.getByRole('textbox', { name: 'Notes' })).toHaveValue('Lost a sister');
@@ -44,7 +44,7 @@ test('where the character was not found: the button, not a sheet; narrators see 
   await phone.locator('.modal').getByRole('button', { name: 'Close' }).click();
   await expect(narrator.getByText('No sheet yet')).toBeVisible();
 
-  // the return step asks no name, so the new character has the stand-in one
+  // with a typed User ID no name is asked, so the new character has the stand-in one
   await create.click();
   await expect(phone.locator('input[data-k=name]')).toHaveValue('Player');
   await expect(create).toHaveCount(0);

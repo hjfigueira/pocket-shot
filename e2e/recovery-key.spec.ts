@@ -6,7 +6,8 @@ import {
   entered,
   joinAsPlayer,
   joinWithId,
-  openCreateStep,
+  openCreateBox,
+  openIdField,
   userIdOf,
 } from './helpers.js';
 
@@ -25,8 +26,7 @@ test("a device's very first join shows its User ID as text with the warning, Cop
     viewport: { width: 360, height: 640 },
   });
   const page = await context.newPage();
-  await openCreateStep(page, 'Rui');
-  await page.getByText('Narrator', { exact: true }).click();
+  await openCreateBox(page, 'Rui');
   await createButton(page).click();
   const screen = page.locator('.keyscreen');
   await expect(screen.getByRole('heading')).toHaveText('Your User ID');
@@ -61,7 +61,6 @@ test('a new device that joins as a player sees its User ID once, in Portuguese t
   await page.goto('/');
   await page.getByRole('button', { name: 'PT' }).click();
   await page.getByLabel('Seu nome').fill('Ana');
-  await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: 'Entrar numa sala' }).click();
   await page.getByLabel('Código da sala').fill(code);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
@@ -136,12 +135,13 @@ test('changing my User ID: the warning, the new ID, other tabs follow, other dev
   await closeKeyScreen(first);
   expect(await userIdOf(first)).toBe(newId);
 
-  // the other device goes to the join step with the notice, and no longer has a User ID
+  // the other device goes to the home screen with the notice, and no longer has that User ID
   await expect(
     tablet.getByText('Your User ID was changed on another device. Type the new one to continue.'),
   ).toBeVisible();
-  await tablet.goto('/return');
-  await expect(tablet.getByLabel('User ID')).toHaveValue('');
+  const tabletId = await openIdField(tablet);
+  await expect(tabletId).toHaveValue(UUID_V4);
+  await expect(tabletId).not.toHaveValue(oldId);
 
   // the other tabs of this device come back by themselves with the new ID: "My User ID" shows only in a tab that
   // plays with the device's current ID, so it appears again once the tab has joined with the new one

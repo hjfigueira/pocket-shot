@@ -28,3 +28,6 @@ export function qrSvg(text: string, label: string): string {
 
 /** The link a QR code and the share button point to: the room's join page. Never carries a narrator key. */
 export const roomUrl = (code: string) => `${location.origin}/r/${code}`;
+
+/** A narrator link. The key is in the fragment, which never reaches the server. */
+export const narratorUrl = (code: string, key: string) => `${roomUrl(code)}#gm=${encodeURIComponent(key)}`;

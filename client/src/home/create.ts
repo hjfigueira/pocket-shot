@@ -1,55 +1,61 @@
+import type { Role } from '../../../shared/protocol';
 import { t } from '../i18n';
 import { findElement } from '../room/util';
 import { narratorKeys } from '../store';
-import type { StepContext } from './index';
-import {
-  bindNameInput,
-  bindRoleChoice,
-  errorLine,
-  nameField,
-  roleChoice,
-  saveTypedName,
-  showError,
-  stepHead,
-  takeName,
-} from './parts';
+import { complainAboutId, readId, takeName } from './identity';
+import type { HomeContext } from './index';
+import { homeToast } from './parts';
 
-/** Create a room as narrator or player. It always uses the device's own User ID, never a typed one (ADR 02.07). */
-export function renderCreate(box: HTMLElement, ctx: StepContext) {
+/** "Create a room": the role to have in it, and "Create room". */
+export function renderCreate(box: HTMLElement, ctx: HomeContext) {
   const L = t();
-  const { form, nav, signal } = ctx;
-  box.innerHTML = `${stepHead(L.newRoom)}
-${nameField(form)}
-${roleChoice(form, L.createAs)}
-<button type="button" class="primary" id="create"${ctx.waiting ? ' disabled' : ''}>${L.createRoom}</button>
-${errorLine()}`;
-  bindRoleChoice(box, form);
+  const { form } = ctx;
+  const role = (value: Role, label: string) =>
+    `<label class="role"><input type="radio" name="role" value="${value}"${form.role === value ? ' checked' : ''}><span>${label}</span></label>`;
+  box.innerHTML = `<div class="roles" role="radiogroup" aria-label="${L.createAs}">${role('gm', L.gm)}${role('player', L.player)}</div>
+<button type="button" class="primary" id="create"${ctx.waiting ? ' disabled' : ''}>${L.createRoom}</button>`;
 
-  const setWaiting = (waiting: boolean) => {
-    ctx.waiting = waiting;
-    // looked up each time: a language change while waiting draws a new button
-    findElement(box, '#create', HTMLButtonElement).disabled = waiting;
-  };
-  const create = async () => {
-    const name = takeName(box, form);
-    if (!name) return;
-    setWaiting(true);
-    showError(box, '');
-    const made = await requestRoom(signal);
-    // the user left this step: the answer, good or bad, is no longer wanted
-    if (signal.aborted) return;
-    setWaiting(false);
-    if (!made) {
-      showError(box, t().errors.create_failed);
-      return;
-    }
-    // the creator holds the narrator key even when joining as a player, so they can come back as narrator
-    narratorKeys.save(made.code, made.gmKey);
-    nav.enter(made.code, form.role, name);
-  };
-  const createButton = findElement(box, '#create', HTMLButtonElement);
-  createButton.addEventListener('click', () => void create());
-  bindNameInput(box, createButton, (name) => saveTypedName(form, name));
+  box.querySelectorAll<HTMLInputElement>('.role input').forEach((input) =>
+    input.addEventListener('change', () => {
+      form.role = input.value as Role;
+    }),
+  );
+  findElement(box, '#create', HTMLButtonElement).addEventListener('click', () => void createRoom(ctx));
+}
+
+/** Creates a room and enters it, always with the device's own User ID (ADR 02.07). */
+async function createRoom(ctx: HomeContext) {
+  const { form, nav, signal } = ctx;
+  const name = takeName(form);
+  if (!name) return;
+  const id = readId(form);
+  if (id.t !== 'device') {
+    complainAboutId(ctx, id.t === 'invalid' ? t().userIdInvalid : t().otherIdCreates);
+    return;
+  }
+
+  const { role } = form;
+  setWaiting(ctx, true);
+  const made = await requestRoom(signal);
+  // the user left the home screen: the answer, good or bad, is no longer wanted
+  if (signal.aborted) return;
+  setWaiting(ctx, false);
+  // nor is it when they closed the box
+  if (form.openBox !== 'create') return;
+  if (!made) {
+    homeToast(t().errors.create_failed);
+    return;
+  }
+  // a creator who joins as a player holds the narrator key too, to invite the narrator
+  narratorKeys.save(made.code, made.gmKey);
+  nav.enter(made.code, role, name);
+}
+
+function setWaiting(ctx: HomeContext, waiting: boolean) {
+  ctx.waiting = waiting;
+  // looked up each time: the button is drawn again when the language changes, and is gone when the box is closed
+  const button = document.querySelector<HTMLButtonElement>('#create');
+  if (button) button.disabled = waiting;
 }
 
 /** Asks the server for a new room; undefined when it could not make one. */

@@ -1,40 +1,37 @@
 import type { Role } from '../../../shared/protocol';
-import type { Step } from '../address';
 import { cancelDialog } from '../dialog';
 import { t, setLang, onLang, type Lang } from '../i18n';
 import type { EnterOpts } from '../main';
 import { onInstallChange } from '../pwa';
 import { esc, findElement } from '../room/util';
-import { renderChoice } from './choice';
 import { renderCreate } from './create';
-import type { HomeForm } from './form';
-import { renderJoin } from './join';
-import { renderName } from './name';
+import type { HomeBox, HomeForm } from './form';
+import { renderIdentity } from './identity';
+import { renderJoinBox } from './joinbox';
+import { renderLink } from './link';
 import { closeOverlay } from './overlay';
 import { hideHomeToast, langSwitch } from './parts';
-import { renderReturn } from './return';
+import { renderRoundButtons } from './roundbuttons';
 
 /** A message at the top of the home screen. */
 export type HomeNotice = string;
 
-/** How the steps move on. main.ts does it, because it alone writes addresses (ADR 06.01). */
+/** The ways out of the home screen. main.ts does them, because it alone writes addresses (ADR 06.03). */
 export interface HomeNav {
-  goTo: (step: Step) => void;
-  goBack: () => void;
   enter: (code: string, role: Role, name: string, opts?: EnterOpts) => void;
+  /** From a room link to the full home screen. */
+  goHome: () => void;
 }
 
-/** What a step's render function gets: the same object for as long as the step is shown, also when it is redrawn. */
-export interface StepContext {
+/** What each part of the screen gets: the same object for as long as the screen is shown, also when it is redrawn. */
+export interface HomeContext {
   form: HomeForm;
   nav: HomeNav;
   /** The room code when the address is a room link. */
   linkCode?: string;
-  /** What is typed after "Change name" on the name step; undefined while the name is not being changed. */
-  newName?: string;
-  /** Aborted when the user leaves this step. */
+  /** Aborted when the user leaves the screen. */
   signal: AbortSignal;
-  /** "Create room" was pressed and the answer has not come yet. */
+  /** "Create room" was pressed and the new room has not come yet. */
   waiting: boolean;
   redraw: () => void;
 }
@@ -47,55 +44,82 @@ export interface HomeView {
   firstLoad?: boolean;
 }
 
-const RENDER: Record<Step, (box: HTMLElement, ctx: StepContext) => void> = {
-  name: renderName,
-  choice: renderChoice,
-  join: renderJoin,
-  create: renderCreate,
-  return: renderReturn,
-};
-
-/** Aborted when the step on screen is left. */
+/** Aborted when the home screen on show is left. */
 let leaving: AbortController | undefined;
 
-/** Stops waiting for the answer to "Create room". */
-export const dropAnswer = () => leaving?.abort();
-
-/** Leaves the step on screen: drops a late answer, closes an open question, a quick notice or an overlay, and stops listening. */
+/** Leaves the home screen: drops a late answer, closes an open question, a quick notice or an overlay, and stops listening. */
 export function closeHome() {
-  dropAnswer();
+  leaving?.abort();
   cancelDialog();
   hideHomeToast();
   closeOverlay();
 }
 
-/** Shows one step of the home screen: app name and language switch, the notice if there is one, and the step. */
-export function renderHome(root: HTMLElement, step: Step, form: HomeForm, nav: HomeNav, view: HomeView = {}) {
+/** Shows the home screen: who I am, then "Create a room" and "Join a room", or "Join room CODE" on a room link. */
+export function renderHome(root: HTMLElement, form: HomeForm, nav: HomeNav, view: HomeView = {}) {
   closeHome();
+  const { notice, linkCode, firstLoad } = view;
   document.body.className = 'home';
   root.innerHTML = `<div class="home-wrap"><header class="brand"></header>
-${view.notice ? `<div class="notice" role="alert"><p>${esc(view.notice)}</p></div>` : ''}
-<div class="step"></div></div>`;
-  const header = findElement(root, '.brand', HTMLElement);
-  const box = findElement(root, '.step', HTMLDivElement);
+${notice ? `<div class="notice" role="alert"><p>${esc(notice)}</p></div>` : ''}
+<div class="identity"></div>
+<div class="rooms"></div>
+<div class="fabs"></div></div>`;
+  const part = (selector: string) => findElement(root, selector, HTMLElement);
 
   leaving = new AbortController();
   const { signal } = leaving;
   const draw = () => {
-    header.innerHTML = `<div><h1>Pocket Shot</h1><p>${t().appTag}</p></div>${langSwitch()}`;
-    header
-      .querySelectorAll<HTMLButtonElement>('[data-lang]')
-      .forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang as Lang)));
-    RENDER[step](box, ctx);
-    box.querySelector('.back')?.addEventListener('click', nav.goBack);
+    drawHeader(part('.brand'));
+    renderIdentity(part('.identity'), ctx);
+    if (linkCode) renderLink(part('.rooms'), ctx, linkCode);
+    else renderBoxes(part('.rooms'), ctx);
+    renderRoundButtons(part('.fabs'));
   };
-  const ctx: StepContext = { form, nav, linkCode: view.linkCode, signal, waiting: false, redraw: draw };
+  const ctx: HomeContext = { form, nav, linkCode, signal, waiting: false, redraw: draw };
   signal.addEventListener('abort', onLang(draw));
-  // only the name step has the install button
-  if (step === 'name') signal.addEventListener('abort', onInstallChange(draw));
+  // only the buttons: the offer to install can come while the user is typing in a field
+  signal.addEventListener(
+    'abort',
+    onInstallChange(() => renderRoundButtons(part('.fabs'))),
+  );
+  // Enter in the name or User ID field presses the main button, if one shows
+  part('.identity').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement)
+      root.querySelector<HTMLButtonElement>('.rooms .primary')?.click();
+  });
   draw();
 
-  if (view.firstLoad) return;
+  if (firstLoad) return;
   scrollTo(0, 0);
-  findElement(box, '.step-title', HTMLHeadingElement).focus({ preventScroll: true });
+  part('.brand h1').focus({ preventScroll: true });
+}
+
+/** The two square boxes; the open one is marked and has its content below them. */
+function renderBoxes(box: HTMLElement, ctx: HomeContext) {
+  const L = t();
+  const { form } = ctx;
+  const square = (name: HomeBox, label: string) =>
+    `<button type="button" class="box" id="box-${name}" aria-expanded="${form.openBox === name}">${label}</button>`;
+  box.innerHTML = `<div class="boxes">${square('create', L.createARoom)}${square('join', L.joinARoom)}</div>
+${form.openBox ? `<section class="open-box" aria-labelledby="box-${form.openBox}"></section>` : ''}`;
+
+  for (const name of ['create', 'join'] as const) {
+    findElement(box, `#box-${name}`, HTMLButtonElement).addEventListener('click', () => {
+      form.openBox = form.openBox === name ? undefined : name;
+      renderBoxes(box, ctx);
+      findElement(box, `#box-${name}`, HTMLButtonElement).focus();
+    });
+  }
+  if (!form.openBox) return;
+  const content = findElement(box, '.open-box', HTMLElement);
+  if (form.openBox === 'create') renderCreate(content, ctx);
+  else renderJoinBox(content, ctx);
+}
+
+function drawHeader(header: HTMLElement) {
+  header.innerHTML = `<div><h1 tabindex="-1">Pocket Shot</h1><p>${t().appTag}</p></div>${langSwitch()}`;
+  header
+    .querySelectorAll<HTMLButtonElement>('[data-lang]')
+    .forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang as Lang)));
 }

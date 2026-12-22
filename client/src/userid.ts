@@ -14,7 +14,7 @@ export function newUserId(random: (bytes: Uint8Array) => Uint8Array = (b) => cry
 }
 
 /**
- * What "Join" on the return step does with the User ID field (ADR 02.07):
+ * What "Join" does with the User ID field (ADR 02.07):
  * - `device`: the device's own ID (an empty field, the value as it was shown, or the device's ID typed differently);
  * - `invalid`: cannot be a User ID, nothing is sent;
  * - `typed`: another person's User ID, kept by the device only once it finds a character (S2-1);

@@ -177,12 +177,12 @@ Feature: My User ID: see it, copy it, change it
     Then the second and third tabs reconnect by themselves with the new User ID
     And they do not show "Your User ID was changed on another device. Type the new one to continue."
 
-  Scenario: Other devices connected with the old User ID are sent to the join step
+  Scenario: Other devices connected with the old User ID are sent to the home screen
     Given "Ana" is open on my phone and on my tablet
     When I choose "Change my User ID" on my phone and confirm
     Then my tablet leaves the room
-    And it shows the join step with "Your User ID was changed on another device. Type the new one to continue."
-    And the "User ID" field on its return step is empty
+    And it shows the home screen with "Your User ID was changed on another device. Type the new one to continue."
+    And its "User ID" field does not show the old User ID
 
   Scenario: The other-device message in Portuguese
     Given the app language is Portuguese

@@ -1,54 +1,44 @@
+import { isRoomCode, type Role } from '../../../shared/protocol';
 import { t } from '../i18n';
-import { esc, findElement } from '../room/util';
-import type { RoomEntry } from '../store';
-import type { StepContext } from './index';
-import {
-  bindCodeField,
-  bindNameInput,
-  bindRecentRooms,
-  codeField,
-  errorLine,
-  lastEntry,
-  nameField,
-  recentRooms,
-  roleFor,
-  saveTypedName,
-  stepHead,
-  takeCode,
-  takeName,
-} from './parts';
+import { narratorKeys, rooms } from '../store';
+import { cleanName, saveName } from './form';
+import { complainAboutId, readId, takeName } from './identity';
+import type { HomeContext } from './index';
+import { homeToast } from './parts';
+
+/** Checks the name, the User ID and the room code, in the order they are on the screen, and enters the room. */
+export function joinRoom(ctx: HomeContext, code: string, codeInput?: HTMLInputElement) {
+  const L = t();
+  const { form, nav } = ctx;
+  const id = readId(form);
+  const known = lastEntry(code);
+  // a new character needs a name; one that comes back has its own in the room
+  if (id.t === 'device' && !known && !takeName(form)) return;
+  if (id.t === 'invalid') {
+    complainAboutId(ctx, L.userIdInvalid);
+    return;
+  }
+  if (!isRoomCode(code)) {
+    homeToast(L.needCode);
+    codeInput?.focus();
+    return;
+  }
+
+  const typedName = cleanName(form.name);
+  if (typedName) saveName(typedName);
+  // the server needs a name; a character that is found keeps its own, which the device then takes (see room.ts)
+  const name = typedName || L.player;
+  const role = roleFor(code);
+  if (id.t === 'typed') nav.enter(code, role, name, { typedId: id.id, expected: true });
+  else if (id.t === 'legacy') nav.enter(code, role, name, { legacyKey: id.key, expected: true });
+  else nav.enter(code, role, name, { expected: !!known });
+}
+
+/** This device's newest entry for a room, if it plays there. */
+const lastEntry = (code: string) => rooms.list().find((r) => r.code === code);
 
 /**
- * Join a room with this device's User ID. A room link has the code in the title and asks only the name; without a
- * link there are Recent rooms and a field for the code.
+ * The role to ask for in a room: the one this device had there last, or narrator when it holds a narrator key from a
+ * narrator link. The server still answers with the role the User ID already has there.
  */
-export function renderJoin(box: HTMLElement, ctx: StepContext) {
-  const L = t();
-  const { form, nav, linkCode } = ctx;
-  // coming back never renames, so a room this device already plays in asks no name
-  const playing = linkCode ? lastEntry(linkCode) : undefined;
-  box.innerHTML = `${stepHead(linkCode ? L.joinRoomCode(linkCode) : L.joinRoom)}
-${linkCode ? '' : recentRooms()}
-${playing ? playingLine(playing) : nameField(form)}
-${linkCode ? '' : codeField(form)}
-<button type="button" class="primary joinbtn" id="join">${L.join}</button>
-${errorLine()}
-<button type="button" class="link" id="elsewhere">${L.playElsewhere}</button>`;
-
-  const joinButton = findElement(box, '#join', HTMLButtonElement);
-  bindRecentRooms(box, ctx);
-  if (!playing) bindNameInput(box, joinButton, (name) => saveTypedName(form, name));
-  if (!linkCode) bindCodeField(box, form, joinButton);
-  joinButton.addEventListener('click', () => {
-    const name = playing ? playing.name : takeName(box, form);
-    if (!name) return;
-    const code = linkCode ?? takeCode(box, form);
-    if (code) nav.enter(code, roleFor(code), name, { expected: !!lastEntry(code) });
-  });
-  findElement(box, '#elsewhere', HTMLButtonElement).addEventListener('click', () => nav.goTo('return'));
-}
-
-function playingLine({ name, role }: RoomEntry) {
-  const L = t();
-  return `<p class="playing">${role === 'gm' ? L.youNarrateAs(esc(name)) : L.youPlayAs(esc(name))}</p>`;
-}
+const roleFor = (code: string): Role => lastEntry(code)?.role ?? (narratorKeys.get(code) ? 'gm' : 'player');

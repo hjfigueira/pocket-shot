@@ -3,8 +3,8 @@ Feature: Recover a character with a User ID
   I want to type my User ID on any device
   So that I come back as myself in every room whose code I know, instead of starting over
 
-  "Entering a User ID for a room" means typing the ID and the room code on the return step of the home
-  screen ("I play on another device") and pressing "Join".
+  "Entering a User ID for a room" means typing the ID in the "User ID" field of the home screen and
+  joining the room by its code.
   Entering a User ID that has a character in the room opens the room as that character,
   with its role and the name stored in the room. Coming back never counts against the room's player or
   narrator limit and is never slowed down by the join limits.
@@ -15,9 +15,9 @@ Feature: Recover a character with a User ID
   A typed User ID that has no character in the room joins it as a new character without a sheet; the device
   then keeps its previous User ID and the room says "Your character in this room was not found."
   ("Seu personagem nesta sala não foi encontrado."), with "Use my previous ID" ("Usar meu ID anterior")
-  when the device had one.
+  when the device had used one before.
   The app makes no recovery links. An old recovery link (a printed QR code from before User IDs) only fills
-  the return step; the user still presses "Join".
+  the "User ID" field; the user still presses "Join room CODE".
   Anyone with the room code can still join as a new character.
 
   Background:
@@ -37,7 +37,7 @@ Feature: Recover a character with a User ID
     Given "Ana" also plays in room "WXYZ6789"
     And a phone that has never opened the app
     And I entered the User ID of "Ana" for room "ABCD2345"
-    When I leave the room, type the room code "WXYZ6789" on the join step and press "Join"
+    When I leave the room, type the room code "WXYZ6789" and press "Join"
     Then I am in room "WXYZ6789" as "Ana" with her sheet there
 
   Scenario: Recent rooms start empty on a new device
@@ -109,12 +109,12 @@ Feature: Recover a character with a User ID
 
   Scenario: Typing another person's User ID switches who this device is
     Given this device plays "Bruno" in room "ABCD2345"
-    When I replace the User ID on the return step with the User ID of "Ana" and press "Join"
+    When I replace the User ID on the home screen with the User ID of "Ana" and press "Join"
     Then I am not asked anything
     And I am in room "ABCD2345" as "Ana"
     And I see the sheet of "Ana" as it is in the room, not the sheet of "Bruno"
     And "Bruno" still exists in the room
-    And when I open the return step later, the "User ID" field shows the User ID of "Ana"
+    And when I open the home screen later, the "User ID" field shows the User ID of "Ana"
 
   Scenario: After switching, Recent rooms join with the new User ID
     Given this device plays "Bruno" in rooms "ABCD2345" and "WXYZ6789"
@@ -130,7 +130,7 @@ Feature: Recover a character with a User ID
     When I type a well-formed User ID that belongs to nobody in room "ABCD2345" and press "Join"
     Then a new character without a sheet joins room "ABCD2345"
     And I see "Your character in this room was not found." with the button "Use my previous ID"
-    And when I open the return step later, the "User ID" field shows the User ID of "Bruno"
+    And when I open the home screen later, the "User ID" field shows the User ID of "Bruno"
     And when I open room "ABCD2345" from Recent rooms later, I am "Bruno"
 
   Scenario: Going back to my previous User ID
@@ -146,14 +146,14 @@ Feature: Recover a character with a User ID
     Then this device still keeps its previous User ID
     And "Use my previous ID" still brings me back
 
-  Scenario: A wrong User ID on a device that has none yet
+  Scenario: A wrong User ID on a device that never joined a room
     Given a phone that has never opened the app
     When I type a well-formed User ID that belongs to nobody in room "ABCD2345" and press "Join"
     Then a new character "Player" without a sheet joins room "ABCD2345"
     And I see "Your character in this room was not found."
     And I do not see "Use my previous ID"
     And this device still has no saved name
-    And when I open the return step later, the "User ID" field does not show the User ID I typed
+    And when I open the home screen later, the "User ID" field does not show the User ID I typed
 
   Scenario: The not-found notice in Portuguese
     Given the app language is Portuguese
@@ -163,15 +163,15 @@ Feature: Recover a character with a User ID
 
   Scenario: A device holds one User ID at a time
     Given this device is narrator "Rui" in room "ABCD2345"
-    When I type the room code "ABCD2345" on the join step and press "Join"
+    When I type the room code "ABCD2345" and press "Join"
     Then I am in room "ABCD2345" as narrator "Rui"
     And no player is created
     And to be a player of room "ABCD2345" too I need another browser or device
 
   Scenario: A player's User ID never makes someone a narrator
     Given a phone that has never opened the app
-    When I open a narrator link of room "ABCD2345", press "I play on another device", enter the User ID of "Ana" and
-      press "Join"
+    When I open a narrator link of room "ABCD2345", enter the User ID of "Ana" and press
+      "Join room ABCD2345"
     Then I am in room "ABCD2345" as player "Ana"
     And no narrator is created
     And "Ana" stays a player
@@ -232,16 +232,16 @@ Feature: Recover a character with a User ID
       | enter the User ID of "Ana" for room "ABCD2345" on a new phone  | Ana  |
       | open room "ABCD2345" on my tablet as narrator "Rui"            | Rui  |
 
-  Scenario: An old recovery link fills the return step
+  Scenario: An old recovery link fills the User ID field
     Given a QR code of the key of "Ana" printed before User IDs existed
     When I scan it on a phone that has never opened the app
-    Then the return step opens with room code "ABCD2345" and the key of "Ana" in the "User ID" field
+    Then I see "Join room ABCD2345" and the key of "Ana" in the open "User ID" field
     And the key is not visible in the address bar
     And I am not in the room yet
 
   Scenario: Joining from an old recovery link moves that room to this device's User ID
-    Given I scanned the old printed QR code of "Ana" and the return step shows room code "ABCD2345" and her key
-    When I press "Join"
+    Given I scanned the old printed QR code of "Ana" and the home screen shows "Join room ABCD2345" and her key
+    When I press "Join room ABCD2345"
     Then I am in room "ABCD2345" as "Ana" with her sheet
     And I see the "Your User ID" screen with this device's User ID
     And it says "Your User ID is now the same in every room. Write it down. The IDs you wrote down for single rooms stop working as each room moves."

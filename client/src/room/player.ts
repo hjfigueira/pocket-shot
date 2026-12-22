@@ -1,10 +1,11 @@
 import { createSheet, type SheetView, setSheetSettings } from '../sheet';
 import { t } from '../i18n';
-import { rooms, localSheet, settings } from '../store';
+import { rooms, localSheet, narratorKeys, settings } from '../store';
 import { emptySheet, type Sheet } from '../../../shared/sheet';
 import type { Member, ServerMsg } from '../../../shared/protocol';
 import type { RoleView, RoomContext, Slide, Action } from './view';
 import { esc } from './util';
+import { narratorUrl } from './qr';
 import { Dice3DOverlay } from './dice3d';
 
 /**
@@ -136,7 +137,21 @@ export class PlayerView implements RoleView {
   }
 
   menuItems(): Action[] {
-    return [{ label: t().clearTemp, run: () => this.sheet?.clearTemporary() }];
+    return [...this.inviteNarrator(), { label: t().clearTemp, run: () => this.sheet?.clearTemporary() }];
+  }
+
+  /** "Invite the narrator": for the player who created the room and so has its narrator key, until a narrator joins. */
+  private inviteNarrator(): Action[] {
+    const L = t();
+    const { code, state } = this.ctx;
+    const key = narratorKeys.get(code);
+    if (!key || !state.me || state.members.some((m) => m.role === 'gm')) return [];
+    return [
+      {
+        label: L.inviteNarrator,
+        run: () => this.ctx.share(narratorUrl(code, key), L.inviteNarratorText, L.inviteNarratorCopied),
+      },
+    ];
   }
 
   accountItems(): Action[] {

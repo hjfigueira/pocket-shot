@@ -1,9 +1,9 @@
 import { createSheet, type SheetView } from '../sheet';
 import { t, formatDate, formatDateTime } from '../i18n';
 import { esc, initials } from './util';
-import { qrSvg, roomUrl } from './qr';
+import { narratorUrl, qrSvg, roomUrl } from './qr';
 import { narratorKeys } from '../store';
-import type { AccessInfo, Member, ServerMsg } from '../../../shared/protocol';
+import type { AccessInfo, Member, Role, ServerMsg } from '../../../shared/protocol';
 import type { RoleView, RoomContext, Slide, Action } from './view';
 
 /**
@@ -28,11 +28,7 @@ export class NarratorView implements RoleView {
   onMessage(m: ServerMsg) {
     if (m.t === 'gmInvite') {
       const L = t();
-      this.ctx.share(
-        `${location.origin}/r/${this.ctx.code}#gm=${encodeURIComponent(m.key)}`,
-        L.gmInviteText,
-        L.gmInviteCopied,
-      );
+      this.ctx.share(narratorUrl(this.ctx.code, m.key), L.gmInviteText, L.gmInviteCopied);
     }
     if (m.t === 'sheet') {
       const v = this.views.get(m.memberId);
@@ -85,7 +81,7 @@ export class NarratorView implements RoleView {
     return [{ label: t().gmInvite, confirm: true, run: () => this.ctx.send({ t: 'gmInvite' }) }];
   }
 
-  /** Players: sheet and access actions. Other narrators: only "Remove narrator", never for the room's creator. Myself: nothing. */
+  /** Players: sheet, role and access actions. Other narrators: role and removal, never for the room's creator. Myself: nothing. */
   memberActions(m: Member): Action[] {
     const L = t(),
       out: Action[] = [];
@@ -93,7 +89,10 @@ export class NarratorView implements RoleView {
     if (m.role === 'gm')
       return m.creator
         ? []
-        : [{ label: L.removeNarrator, confirm: true, run: () => this.ctx.send({ t: 'kick', memberId: m.id }) }];
+        : [
+            this.roleAction(m, 'player'),
+            { label: L.removeNarrator, confirm: true, run: () => this.ctx.send({ t: 'kick', memberId: m.id }) },
+          ];
     if (this.slideIds.has(m.id)) out.push({ label: L.viewSheet, run: () => this.ctx.showMember(m.id) });
     if (this.access[m.id]?.revoked)
       out.push({
@@ -102,9 +101,22 @@ export class NarratorView implements RoleView {
         run: () => this.ctx.send({ t: 'restoreKey', memberId: m.id }),
       });
     else
-      out.push({ label: L.revokeAccess, confirm: true, run: () => this.ctx.send({ t: 'revokeKey', memberId: m.id }) });
+      out.push(this.roleAction(m, 'gm'), {
+        label: L.revokeAccess,
+        confirm: true,
+        run: () => this.ctx.send({ t: 'revokeKey', memberId: m.id }),
+      });
     out.push({ label: L.deleteCharacter, confirm: true, run: () => this.ctx.send({ t: 'kick', memberId: m.id }) });
     return out;
+  }
+
+  /** "Make narrator" or "Make player" (ADR 03.10). */
+  private roleAction(m: Member, role: Role): Action {
+    return {
+      label: role === 'gm' ? t().makeNarrator : t().makePlayer,
+      confirm: true,
+      run: () => this.ctx.send({ t: 'setRole', memberId: m.id, role }),
+    };
   }
 
   /** Access details of a player character: join date, last online, open connections, "no access" (ADR 03.09). */

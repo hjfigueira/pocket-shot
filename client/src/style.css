@@ -79,6 +79,8 @@ html:has(body.home) {
   margin: 0;
   font: var(--text-brand);
   text-transform: uppercase;
+  /* takes the focus when the screen opens so that it is announced; it is not a control, so it has no frame */
+  outline: 0;
 }
 .brand p {
   margin: 4px 0 0;
@@ -91,76 +93,70 @@ html:has(body.home) {
   padding: 10px 12px;
   margin: 0 0 16px;
 }
-/* takes the focus on a step change so that it is announced; it is not a control, so it has no frame */
-.step-title {
-  display: block;
-  margin: 0 0 12px;
-  padding: 0;
-  border: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  outline: 0;
-  font: var(--text-title);
-  text-transform: none;
-  letter-spacing: normal;
+.rooms {
+  margin-top: 24px;
 }
-.back {
-  display: block;
-  min-height: 44px;
-  margin: -12px 0 4px;
-  padding: 0 16px 0 0;
-  border: 0;
-  background: none;
-  color: #000;
-  cursor: pointer;
-  font: var(--text-label);
+.boxes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
-.back::before {
-  content: '‹ ' / '';
-}
-/* join step of a room this device already plays in, in place of the name field */
-.playing {
-  margin: 0 0 16px;
-  overflow-wrap: anywhere;
-}
-.choice {
-  display: block;
-  width: 100%;
-  min-height: 96px;
-  margin-bottom: 12px;
+.box {
+  aspect-ratio: 1;
   padding: 14px;
   border: 1.5px solid #000;
   background: #fff;
   color: #000;
-  text-align: left;
   cursor: pointer;
+  font: var(--text-title);
 }
-.choice:active {
+.box:active,
+.box[aria-expanded='true'] {
   background: #000;
   color: #fff;
 }
-.choice b {
-  display: block;
+.open-box {
+  margin-top: 20px;
+}
+.roles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 16px;
+}
+.role {
+  position: relative;
+  cursor: pointer;
+}
+.role + .role {
+  margin-left: -1.5px;
+}
+.role input {
+  position: absolute;
+  opacity: 0;
+}
+.role span {
+  display: grid;
+  place-items: center;
+  height: 46px;
+  border: 1.5px solid #000;
   font: var(--text-strong);
 }
-.choice small {
-  display: block;
-  margin-top: 6px;
-  font: var(--text-small);
+.role input:checked + span {
+  background: #000;
+  color: #fff;
+}
+.role input:focus-visible + span {
+  outline: 3px solid #777;
+  outline-offset: 2px;
 }
 .fieldset {
   display: block;
   margin-bottom: 16px;
 }
-.fieldset > span,
-.roles legend,
-.recent h2 {
+.fieldset > span {
   display: block;
   margin-bottom: 4px;
-  padding: 0;
   font: var(--text-label);
-  text-transform: none;
-  letter-spacing: normal;
 }
 .fieldset input {
   width: 100%;
@@ -177,17 +173,35 @@ html:has(body.home) {
   border-bottom-width: 3px;
 }
 /* the small code style fits a 36-character UUID on a 360 px phone */
-#uid {
+.fieldset #uid {
   font: var(--text-code-small);
 }
-/* a hint belongs to the field right above it */
-.fieldset:has(+ .field-hint) {
-  margin-bottom: 0;
+.id-line {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #000;
+  text-align: left;
+  cursor: pointer;
+  font: var(--text-label);
 }
-.field-hint {
-  margin: 4px 0 16px;
-  color: #555;
-  font: var(--text-small);
+.id-line span {
+  overflow-wrap: anywhere;
+  font: var(--text-code-small);
+}
+.id-line::after {
+  content: '▾';
+  margin-left: 4px;
+}
+.id-line[aria-expanded='true']::after {
+  content: '▴';
+}
+.id-actions {
+  display: flex;
+  gap: 24px;
 }
 .link {
   display: block;
@@ -201,53 +215,26 @@ html:has(body.home) {
   cursor: pointer;
   font: var(--text-label);
 }
-#code {
+.code-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.code-row .fieldset {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.code-row .primary {
+  flex: none;
+  width: auto;
+  height: 46px;
+  padding: 0 22px;
+}
+.fieldset .code {
   font: var(--text-code);
   letter-spacing: var(--code-spacing);
   text-transform: uppercase;
-}
-.roles {
-  border: 0;
-  margin: 0 0 18px;
-  padding: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.role {
-  position: relative;
-  cursor: pointer;
-}
-.role input {
-  position: absolute;
-  opacity: 0;
-}
-.role span {
-  display: block;
-  border: 1.5px solid #000;
-  padding: 12px;
-  min-height: 96px;
-}
-.role b {
-  display: block;
-  font: var(--text-strong);
-}
-.role small {
-  display: block;
-  margin-top: 4px;
-  color: #555;
-  font: var(--text-small);
-}
-.role input:checked + span {
-  background: #000;
-  color: #fff;
-}
-.role input:checked + span small {
-  color: #ddd;
-}
-.role input:focus-visible + span {
-  outline: 3px solid #777;
-  outline-offset: 2px;
 }
 .primary {
   display: block;
@@ -276,31 +263,18 @@ html:has(body.home) {
   cursor: pointer;
   font: var(--text-label);
 }
-.joinbtn {
-  width: 100%;
-  padding: 12px 22px;
-  margin-top: 6px;
-}
-.err {
-  min-height: 22px;
-  color: #000;
-  margin: 10px 0 0;
+.list-title {
+  display: block;
+  margin: 20px 0 4px;
+  padding: 0;
+  border: 0;
   font: var(--text-label);
-}
-/* the returning screen: "Back to CODE" with its ✕, then the other rooms */
-.lastroom {
-  display: flex;
-  margin-bottom: 20px;
+  text-transform: none;
+  letter-spacing: normal;
 }
 .recent {
-  margin-bottom: 20px;
-}
-.recent h2 {
-  border: 0;
-}
-.recent ul {
   list-style: none;
-  margin: 0;
+  margin: 0 0 16px;
   padding: 0;
   border-top: 1px solid #000;
 }
@@ -330,8 +304,7 @@ html:has(body.home) {
   overflow-wrap: anywhere;
   font: var(--text-small);
 }
-.recent .x,
-.lastroom .x {
+.recent .x {
   flex: none;
   width: 44px;
   border: 0;
@@ -795,7 +768,7 @@ html:has(body.home) {
   font: var(--text-small);
 }
 
-/* name step: round buttons at the bottom (install, app QR) and the full-screen overlay they open */
+/* home: round buttons at the bottom (install, app QR) and the full-screen overlay they open */
 .fabs {
   display: flex;
   justify-content: center;

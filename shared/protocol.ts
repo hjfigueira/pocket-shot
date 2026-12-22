@@ -47,6 +47,8 @@ export type ClientMsg =
   | { t: 'revokeKey'; memberId: string }
   /** Narrator lets a revoked player character's User ID back in (03.08). */
   | { t: 'restoreKey'; memberId: string }
+  /** Narrator changes another member's role; the member's connections are closed and come back in it (03.10). */
+  | { t: 'setRole'; memberId: string; role: Role }
   /** Previous build only, remove next release (02.08): asks who a key belongs to, without joining. */
   | { t: 'identify'; code: string; token: string }
   /** Previous build only, remove next release (02.08): handled as changeId. */

@@ -1035,6 +1035,199 @@ describe('room creator', () => {
   });
 });
 
+describe('changing a role (ADR 03.10)', () => {
+  /** A room with its creator Rui and player Ana, who has a sheet. */
+  async function ruiAndAna() {
+    const { code, gmKey } = await newRoom();
+    const rui = await joinAs(code, 'gm', 'Rui', { userId: newId(), gmKey });
+    const anaId = newId();
+    const ana = await joinAs(code, 'player', 'Ana', { userId: anaId });
+    ana.c.send({ t: 'sheet', sheet: filled });
+    await rui.c.next('sheet');
+    return { code, gmKey, rui, ana, anaId, memberId: ana.joined.you.id };
+  }
+  const roleOf = (memberId: string) => store.getMember(memberId)?.role;
+  /** Sends setRole and returns the error it gets. */
+  async function refusal(c: TestClient, memberId: unknown, role: unknown) {
+    c.send({ t: 'setRole', memberId, role });
+    return (await c.next('error')).code;
+  }
+
+  it('closes every connection of the member, who comes back in the new role; the others see it', async () => {
+    const { code, rui, ana, anaId, memberId } = await ruiAndAna();
+    const tablet = await joinAs(code, 'player', 'Ana', { userId: anaId });
+    const bruno = await joinAs(code, 'player', 'Bruno', { userId: newId() });
+
+    rui.c.send({ t: 'setRole', memberId, role: 'gm' });
+    await Promise.all([ana.c.closed(), tablet.c.closed()]);
+    expect([...ana.c.inbox, ...tablet.c.inbox].map((m) => m.t)).not.toContain('error');
+    await nextWhere(bruno.c, 'presence', (m) => m.members.some((x) => x.id === memberId && x.role === 'gm'));
+
+    // the device still asks for its old role
+    for (const back of [
+      await joinAs(code, 'player', 'Ana', { userId: anaId }),
+      await joinAs(code, 'player', 'Ana', { userId: anaId }),
+    ])
+      expect(back.joined).toMatchObject({ created: false, you: { id: memberId, role: 'gm' } });
+  });
+
+  it('keeps the sheet out of sight while the player is a narrator, and gives it back', async () => {
+    const { code, rui, ana, anaId, memberId } = await ruiAndAna();
+    rui.c.send({ t: 'setRole', memberId, role: 'gm' });
+    expect((await rui.c.next('sheetRemoved')).memberId).toBe(memberId);
+    await ana.c.closed();
+    const narrating = await joinAs(code, 'player', 'Ana', { userId: anaId });
+    expect(narrating.joined.sheets).toEqual({});
+    // a narrator has no sheet to change and cannot roll
+    for (const m of [
+      { t: 'sheet', sheet: { ...filled, f: { name: 'No' } } },
+      { t: 'roll', attrs: [0, 1] },
+    ]) {
+      narrating.c.send(m);
+      expect((await narrating.c.next('error')).code).toBe('forbidden');
+    }
+
+    await drain(rui.c);
+    rui.c.send({ t: 'setRole', memberId, role: 'player' });
+    expect(await rui.c.next('sheet')).toMatchObject({ memberId, sheet: { f: { name: 'Tomás' } } });
+    await narrating.c.closed();
+    const again = await joinAs(code, 'gm', 'Ana', { userId: anaId });
+    expect(again.joined.you).toMatchObject({ id: memberId, role: 'player' });
+    expect(again.joined.sheets[memberId]?.f.name).toBe('Tomás');
+  });
+
+  it('keeps a sheet edit that was on its way when the player was made a narrator', async () => {
+    const { rui, ana, memberId } = await ruiAndAna();
+    // the player's device reads nothing for a moment, so it sends before it hears that the connection is closing
+    ana.c.ws.pause();
+    rui.c.send({ t: 'setRole', memberId, role: 'gm' });
+    await rui.c.next('sheetRemoved');
+    ana.c.send({ t: 'sheet', sheet: { ...filled, f: { name: 'Late' } } });
+    // anything else on that connection is refused, and the narrators are not shown the edit
+    ana.c.send({ t: 'setRole', memberId: rui.joined.you.id, role: 'player' });
+    await vi.waitFor(() => expect(store.getSheet(memberId)?.f.name).toBe('Late'));
+    ana.c.ws.resume();
+    await ana.c.closed();
+    expect(roleOf(rui.joined.you.id)).toBe('gm');
+    expect(await drain(rui.c)).not.toContain('sheet');
+  });
+
+  it('works for a member who is offline', async () => {
+    const { code, rui, ana, anaId, memberId } = await ruiAndAna();
+    ana.c.ws.close();
+    await nextWhere(rui.c, 'presence', (m) => m.members.some((x) => x.id === memberId && !x.online));
+    rui.c.send({ t: 'setRole', memberId, role: 'gm' });
+    await nextWhere(rui.c, 'presence', (m) => m.members.some((x) => x.id === memberId && x.role === 'gm'));
+    expect((await joinAs(code, 'player', 'Ana', { userId: anaId })).joined.you.role).toBe('gm');
+  });
+
+  it('a narrator made a player loses the power and every earlier narrator link', async () => {
+    const { code, gmKey, rui, ana, memberId } = await ruiAndAna();
+    const biaId = newId();
+    const bia = await joinAs(code, 'gm', 'Bia', { userId: biaId, gmKey });
+    bia.c.send({ t: 'gmInvite' });
+    const { key } = await bia.c.next('gmInvite');
+
+    rui.c.send({ t: 'setRole', memberId: bia.joined.you.id, role: 'player' });
+    await bia.c.closed();
+    for (const old of [gmKey, key])
+      expect(await outcome(code, 'gm', { userId: newId(), gmKey: old })).toBe('narrator_key');
+
+    // the link does not make Bia a narrator again either
+    const back = await joinAs(code, 'gm', 'Bia', { userId: biaId, gmKey: key });
+    expect(back.joined.you.role).toBe('player');
+    expect(back.joined.sheets).toEqual({});
+    expect(await refusal(back.c, memberId, 'gm')).toBe('forbidden');
+    back.c.send({ t: 'kick', memberId });
+    expect((await back.c.next('error')).code).toBe('forbidden');
+    expect(await drain(ana.c)).not.toContain('kicked');
+    expect(store.countMembers(code, 'gm')).toBe(1);
+  });
+
+  it('refuses a player, whoever the target is', async () => {
+    const { code, rui, ana, memberId } = await ruiAndAna();
+    const bruno = await joinAs(code, 'player', 'Bruno', { userId: newId() });
+    for (const [target, role] of [
+      [memberId, 'gm'],
+      [bruno.joined.you.id, 'gm'],
+      [rui.joined.you.id, 'player'],
+    ] as const)
+      expect(await refusal(ana.c, target, role)).toBe('forbidden');
+    expect([memberId, bruno.joined.you.id, rui.joined.you.id].map(roleOf)).toEqual(['player', 'player', 'gm']);
+  });
+
+  it("refuses a narrator's own role and the role of the creator", async () => {
+    const { code, gmKey, rui } = await ruiAndAna();
+    const bia = await joinAs(code, 'gm', 'Bia', { userId: newId(), gmKey });
+    expect(await refusal(bia.c, bia.joined.you.id, 'player')).toBe('bad_request');
+    expect(await refusal(rui.c, rui.joined.you.id, 'player')).toBe('bad_request');
+    expect(await refusal(bia.c, rui.joined.you.id, 'player')).toBe('forbidden');
+    expect(store.countMembers(code, 'gm')).toBe(2);
+    // a refusal does not replace the narrator key
+    expect(await outcome(code, 'gm', { userId: newId(), gmKey })).toBe('joined');
+  });
+
+  it('refuses a member of another room, an unknown member and a role that does not exist', async () => {
+    const { rui, memberId } = await ruiAndAna();
+    const other = await joinAs(await createRoom(), 'player', 'Zé', { userId: newId() });
+    expect(await refusal(rui.c, other.joined.you.id, 'gm')).toBe('bad_request');
+    for (const unknown of [newId(), '', undefined, null, { id: memberId }, [memberId]])
+      expect(await refusal(rui.c, unknown, 'gm')).toBe('bad_request');
+    expect(roleOf(other.joined.you.id)).toBe('player');
+    expect(await drain(other.c)).not.toContain('error');
+  });
+
+  it('refuses a bad role value and a member without access', async () => {
+    const { code, rui, anaId, memberId } = await ruiAndAna();
+    for (const role of ['admin', 'GM', '', undefined, null, ['gm'], 1])
+      expect(await refusal(rui.c, memberId, role)).toBe('bad_request');
+    rui.c.send({ t: 'revokeKey', memberId });
+    expect(await refusal(rui.c, memberId, 'gm')).toBe('forbidden');
+    expect(roleOf(memberId)).toBe('player');
+    expect(await outcome(code, 'player', { userId: anaId })).toBe('access_revoked');
+  });
+
+  it('refuses a role that has no place left, both ways', async () => {
+    await withLimits(1, 2, async () => {
+      const { code, gmKey, rui, ana, memberId } = await ruiAndAna();
+      const bia = await joinAs(code, 'gm', 'Bia', { userId: newId(), gmKey });
+      expect(await refusal(rui.c, memberId, 'gm')).toBe('room_full');
+      expect(await refusal(rui.c, bia.joined.you.id, 'player')).toBe('room_full');
+      expect([roleOf(memberId), roleOf(bia.joined.you.id)]).toEqual(['player', 'gm']);
+      expect(await outcome(code, 'gm', { userId: newId(), gmKey })).toBe('room_full'); // the key was not replaced
+      expect(await drain(ana.c)).not.toContain('error');
+    });
+  });
+
+  it('a role the member already has changes nothing: no one is disconnected and the narrator key stays', async () => {
+    const { code, gmKey, rui, ana, memberId } = await ruiAndAna();
+    rui.c.send({ t: 'setRole', memberId, role: 'player' });
+    expect(await drain(rui.c)).not.toContain('error');
+    expect(await drain(ana.c)).not.toContain('error');
+    expect(await outcome(code, 'gm', { userId: newId(), gmKey })).toBe('joined');
+  });
+
+  it('counts with the other access changes: 10 a minute per narrator', async () => {
+    const { rui, memberId } = await ruiAndAna();
+    for (let i = 0; i < 10; i++) rui.c.send({ t: 'setRole', memberId, role: i % 2 ? 'player' : 'gm' });
+    expect(await drain(rui.c)).not.toContain('error');
+    expect(await refusal(rui.c, memberId, 'gm')).toBe('rate_limited');
+    expect(roleOf(memberId)).toBe('player');
+  });
+
+  it('a room created by a player: the narrator who joins by its key is the creator', async () => {
+    const { code, gmKey } = await newRoom();
+    const bia = await joinAs(code, 'player', 'Bia', { userId: newId() });
+    expect(await refusal(bia.c, bia.joined.you.id, 'gm')).toBe('forbidden');
+    const rui = await joinAs(code, 'gm', 'Rui', { userId: newId(), gmKey });
+    expect(rui.joined.members.find((m) => m.creator)?.id).toBe(rui.joined.you.id);
+    rui.c.send({ t: 'setRole', memberId: bia.joined.you.id, role: 'gm' });
+    await bia.c.closed();
+    const back = await joinAs(code, 'player', 'Bia', { token: bia.joined.token });
+    expect(await refusal(back.c, rui.joined.you.id, 'player')).toBe('forbidden');
+  });
+});
+
 describe('robustness', () => {
   const alive = async () => (await fetch(`http://${base}/healthz`)).status;
 

@@ -38,6 +38,7 @@ const delAll = (prefix: string) => {
 
 export interface Profile {
   name: string;
+  /** Not used any more; kept so that the previous build still works after a rollback. */
   role: Role;
 }
 /** Client-side settings persisted in localStorage. */
@@ -77,8 +78,13 @@ export const rooms = {
   /** One entry per room and role, so the same device can be player in one tab and narrator in another. */
   get: (code: string, role: Role) => get<Record<string, RoomEntry>>('rooms', {})[`${code}:${role}`],
   save: (e: RoomEntry) => {
-    const all = get<Record<string, RoomEntry>>('rooms', {});
+    let all = get<Record<string, RoomEntry>>('rooms', {});
     adoptLegacySheet(all[`${e.code}:${e.role}`], e);
+    // a narrator changed this member's role: the entry of the old role is the same member. The sheet copy stays,
+    // for when they are a player again (ADR 03.10)
+    const otherKey = `${e.code}:${e.role === 'gm' ? 'player' : 'gm'}`;
+    const other = all[otherKey];
+    if (other && (other.token === e.token || other.memberId === e.memberId)) all = omitKey(all, otherKey);
     all[`${e.code}:${e.role}`] = e;
     set('rooms', all);
   },
@@ -140,15 +146,24 @@ const storedUserId = (): StoredUserId | undefined => {
   return v && isUserId(v.id) ? { id: v.id, shown: v.shown, movedShown: v.movedShown } : undefined;
 };
 
+/** The device's ID when the browser stores nothing: it then lasts until the page closes. */
+let unstoredId: string | undefined;
+
+function storeUserId(v: StoredUserId) {
+  set('userid', v);
+  unstoredId = storedUserId()?.id === v.id ? undefined : v.id;
+}
+
 /** The device's one User ID, used in every room and both roles (ADR 01.06). It never leaves this device but in joins. */
 export const userId = {
+  /** The stored ID; undefined when there is none, or when the browser stores nothing. */
   get: () => storedUserId()?.id,
   /** The device's ID, made now if it has none. */
   ensure: (): string => {
-    const id = storedUserId()?.id;
+    const id = storedUserId()?.id ?? unstoredId;
     if (id) return id;
     const made = newUserId();
-    set('userid', { id: made });
+    storeUserId({ id: made });
     return made;
   },
   /**
@@ -156,7 +171,7 @@ export const userId = {
    * entry that joins with the device's ID gets the new value as its `token` copy (see RoomEntry).
    */
   save: (id: string) => {
-    set('userid', { ...storedUserId(), id, shown: true });
+    storeUserId({ ...storedUserId(), id, shown: true });
     const all = get<Record<string, RoomEntry>>('rooms', {});
     for (const e of Object.values(all)) if (e.usesDeviceId) e.token = id;
     set('rooms', all);
@@ -164,7 +179,9 @@ export const userId = {
   /** Forgets the device's ID, but only if it is still `id`: another tab may already have stored a newer one. */
   clearIf: (id: string) => {
     if (storedUserId()?.id === id) del('userid');
+    if (unstoredId === id) unstoredId = undefined;
   },
+  /** False for an ID that was made but never used in a room. */
   shown: () => !!storedUserId()?.shown,
   markShown: () => {
     const v = storedUserId();
@@ -192,12 +209,20 @@ export const idChange = {
  * sheet copies included. Name, role, language and settings stay; the server is not told.
  */
 export function forgetDeviceId() {
+  set('forgets', forgetCount() + 1);
+  unstoredId = undefined;
   del('userid');
   del('idchange');
   del('rooms');
   del('gmkeys');
   delAll('sheet:');
 }
+
+/**
+ * How often this device was made to forget its ID. A new ID is made right away, so a room open in another tab can only
+ * tell by this count that the stored ID is no longer about its character.
+ */
+export const forgetCount = () => get<number>('forgets', 0);
 
 /** The storage key of the device's User ID, for tabs that listen for another tab changing it. */
 export const USER_ID_STORAGE_KEY = `${P}userid`;

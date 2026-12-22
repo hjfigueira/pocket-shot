@@ -108,7 +108,7 @@ describe('joinRequest (one-user-id: which keys a join carries)', () => {
     }));
 });
 
-describe('refreshField (home-user-id: another tab changed the User ID; home-steps: what I typed is kept)', () => {
+describe('refreshField (home-user-id: another tab changed the User ID; what I typed is kept)', () => {
   const field = (value: string, shown: string, fromLink = false) => ({ value, shown, fromLink });
 
   it('a field the user left alone follows the device ID, and still means the device', () => {

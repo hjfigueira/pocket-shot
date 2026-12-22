@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { esc, findElement } from './util';
+import { copyText, esc, findElement } from './util';
 
 export interface KeyScreenOptions {
   /** The device's User ID. */
@@ -32,18 +32,10 @@ ${o.moved ? `<p class="ks-small">${esc(L.idMoved)}</p>` : ''}
   const idText = findElement(el, '.ks-id', HTMLParagraphElement);
   const status = findElement(el, '.ks-status', HTMLParagraphElement);
   let statusTimer: number | undefined;
-  // the clipboard API exists only on secure pages (not plain http on a LAN) and may be refused: selecting the ID
-  // then lets the user copy it by hand
-  const selectId = () => getSelection()?.selectAllChildren(idText);
   const copy = async () => {
-    if (!isSecureContext) {
-      selectId();
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(o.token);
-    } catch {
-      selectId();
+    if (!(await copyText(o.token))) {
+      // selected, so that the user can copy it by hand
+      getSelection()?.selectAllChildren(idText);
       return;
     }
     // the room toast is hidden behind this screen, so the confirmation is shown here

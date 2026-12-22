@@ -12,8 +12,8 @@ Feature: Narrator manages access to characters
   Access details and actions are for narrators only. For a player character the narrator sees
   "Joined <date>" ("Entrou em <data>"), when it was last online, "Online: N connections" and "No access";
   never when its User ID was made or changed.
-  A narrator manages player characters' access, never other narrators'; the only action on another narrator is
-  "Remove narrator". The narrator who created the room can remove any other narrator, but no other narrator can
+  A narrator manages player characters' access, never other narrators'; the only actions on another
+  narrator are "Make player" and "Remove narrator". The narrator who created the room can remove any other narrator, but no other narrator can
   remove them. Removing a narrator also makes every narrator link made before it stop working.
   There is no room lock: anyone with the room code can still join as a new character.
 
@@ -216,3 +216,28 @@ Feature: Narrator manages access to characters
     When I revoke the access of "Ana" again
     Then I see "Too many actions. Wait a moment." ("Muitas ações seguidas. Espere um pouco.")
     And "Ana" can still change her own User ID
+
+  Scenario Outline: Changing a member's role
+    Given "Bia" is a <before> in room "ABCD2345"
+    When I choose "<action>" for "Bia" and confirm
+    Then "Bia" is a <after> on every device, without joining again
+
+    Examples:
+      | before   | action        | after    |
+      | player   | Make narrator | narrator |
+      | narrator | Make player   | player   |
+
+  Scenario: A player made narrator keeps the sheet for later
+    Given "Ana" has a sheet and I made her a narrator
+    When I make "Ana" a player again
+    Then "Ana" has the same sheet
+
+  Scenario: Who cannot change roles
+    Then a player cannot change any role, not even their own
+    And I cannot change my own role
+    And no other narrator can change the role of the room's creator
+
+  Scenario: A narrator made a player cannot use an earlier narrator link
+    Given narrator "Bia" kept a narrator link and I made her a player
+    When "Bia" opens that link with a new User ID
+    Then no new narrator is created

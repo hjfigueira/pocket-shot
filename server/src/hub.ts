@@ -24,6 +24,8 @@ interface Conn {
   member?: MemberRow;
   /** Hash of the key this connection joined with; `changeId` needs it to still be the member's key (P1). */
   keyHash?: string;
+  /** Id of the player this connection played until a narrator made them a narrator; see `lateSheet`. */
+  promotedId?: string;
   alive: boolean;
   budget: number;
 }
@@ -34,6 +36,8 @@ const BUDGET = 40;
 const OVERDRAFT = 40;
 /** Bytes queued for a slow reader before the connection is dropped. */
 const MAX_BUFFERED = 1 << 20;
+
+const maxMembers = (role: Role) => (role === 'player' ? config.maxPlayersPerRoom : config.maxNarratorsPerRoom);
 
 const cleanName = (s: unknown) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, 40) : '');
 const isToken = (s: unknown): s is string => typeof s === 'string' && s.length > 0 && s.length <= 100;
@@ -47,6 +51,8 @@ const isIncomingMsg = (v: unknown): v is IncomingMsg => typeof v === 'object' &&
 
 /** Text from a message field (a room code or member id). Anything but a string or number is malformed and becomes ''. */
 const fieldText = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+
+const readRole = (v: unknown): Role | undefined => (v === 'gm' || v === 'player' ? v : undefined);
 
 /** The two different attributes (0-7) a roll asks for, or undefined if the request is malformed. */
 function rollAttrs(raw: unknown): [number, number] | undefined {
@@ -69,10 +75,10 @@ export class Hub {
   private joins = new RateLimiter(config.joinsPerMinute, 60_000);
   private failedJoins = new RateLimiter(20, 10 * 60_000);
   /**
-   * Key changes (change of User ID, revoke, restore) per acting member. Each one writes to the database and is
+   * Access changes (change of User ID, revoke, restore, change of role) per acting member. Each one writes to the database and is
    * broadcast, so a flood would slow everyone down (S5); 10 a minute still lets a narrator handle a full table.
    */
-  private keyChanges = new RateLimiter(10, 60_000);
+  private accessChanges = new RateLimiter(10, 60_000);
   /** Changes of User ID per IP: one change rewrites the ID in all its rooms, so many members must not add up (P2). */
   private idChanges = new RateLimiter(10, 60_000);
   readonly wss: WebSocketServer;
@@ -230,11 +236,11 @@ export class Hub {
     this.broadcast(code, { t: 'access', members }, (c) => c.member?.role === 'gm');
   }
 
-  /** Sends `msg` to every connection of the member (but `except`), then disconnects them. */
-  private dropMember(code: string, memberId: string, msg: ServerMsg, except?: Conn) {
+  /** Sends `msg`, if there is one, to every connection of the member (but `except`), then disconnects them. */
+  private dropMember(code: string, memberId: string, msg?: ServerMsg, except?: Conn) {
     for (const o of [...this.conns(code)]) {
       if (o === except || o.member?.id !== memberId) continue;
-      this.send(o, msg);
+      if (msg) this.send(o, msg);
       this.detach(o);
       o.ws.close();
     }
@@ -277,6 +283,10 @@ export class Hub {
     }
     const me = c.member;
     if (!me) {
+      if (c.promotedId && msg.t === 'sheet') {
+        this.lateSheet(c.promotedId, msg.sheet);
+        return;
+      }
       this.err(c, 'not_joined');
       return;
     }
@@ -286,8 +296,13 @@ export class Hub {
       return;
     }
 
-    const isKeyChange = msg.t === 'changeId' || msg.t === 'renewKey' || msg.t === 'revokeKey' || msg.t === 'restoreKey';
-    if (isKeyChange && !this.keyChanges.hit(me.id)) {
+    const isAccessChange =
+      msg.t === 'changeId' ||
+      msg.t === 'renewKey' ||
+      msg.t === 'revokeKey' ||
+      msg.t === 'restoreKey' ||
+      msg.t === 'setRole';
+    if (isAccessChange && !this.accessChanges.hit(me.id)) {
       this.err(c, 'rate_limited');
       return;
     }
@@ -412,6 +427,10 @@ export class Hub {
         this.presence(me.room_code);
         return;
       }
+      case 'setRole': {
+        this.setRole(c, me, msg);
+        return;
+      }
       case 'gmInvite': {
         if (me.role !== 'gm') {
           this.err(c, 'forbidden');
@@ -425,6 +444,59 @@ export class Hub {
         return;
       }
     }
+  }
+
+  /**
+   * A narrator changes the role of another member (ADR 03.10). The member's connections are closed without a message:
+   * they reconnect by themselves and are let in with the new role.
+   */
+  private setRole(c: Conn, me: MemberRow, msg: IncomingMsg) {
+    if (me.role !== 'gm') {
+      this.err(c, 'forbidden');
+      return;
+    }
+    const code = me.room_code;
+    const role = readRole(msg.role);
+    const target = this.store.findMemberInRoom(code, fieldText(msg.memberId));
+    // never their own role, so a room keeps a narrator
+    if (!role || !target || target.id === me.id) {
+      this.err(c, 'bad_request');
+      return;
+    }
+    // the room's creator is protected (ADR 04.02), and a narrator without access could not be given it back
+    if (target.id === this.store.creatorOf(code) || target.revoked) {
+      this.err(c, 'forbidden');
+      return;
+    }
+    // another narrator was faster
+    if (target.role === role) return;
+    if (this.store.countMembers(code, role) >= maxMembers(role)) {
+      this.err(c, 'room_full');
+      return;
+    }
+
+    this.store.setRole(target.id, role);
+    if (role === 'gm') {
+      for (const o of this.conns(code)) if (o.member?.id === target.id) o.promotedId = target.id;
+    } else {
+      // like a removed narrator: a narrator link made earlier must not work any more
+      this.store.rotateGmKey(code);
+    }
+    this.dropMember(code, target.id);
+
+    // the other narrators see the sheet of a player, and none of a narrator
+    const sheet = role === 'player' ? this.store.getSheet(target.id) : undefined;
+    if (sheet) this.broadcast(code, { t: 'sheet', memberId: target.id, sheet }, (o) => o.member?.role === 'gm');
+    if (role === 'gm') this.broadcast(code, { t: 'sheetRemoved', memberId: target.id }, (o) => o.member?.role === 'gm');
+    this.presence(code);
+  }
+
+  /**
+   * A sheet edit that was already on its way when its player was made a narrator and the connection was closed. It is
+   * kept for when they are a player again. The member may meanwhile have been removed, or be a player already.
+   */
+  private lateSheet(memberId: string, sheet: unknown) {
+    if (this.store.getMember(memberId)?.role === 'gm') this.store.saveSheet(memberId, normalizeSheet(sheet));
   }
 
   /**
@@ -459,7 +531,7 @@ export class Hub {
   private join(c: Conn, msg: IncomingMsg) {
     if (c.member) this.detach(c);
     const code = normalizeCode(fieldText(msg.code));
-    const role = msg.role === 'gm' ? 'gm' : msg.role === 'player' ? 'player' : null;
+    const role = readRole(msg.role);
     const name = cleanName(msg.name);
     if (!isRoomCode(code) || !role || !name) {
       this.err(c, 'bad_request');
@@ -548,8 +620,7 @@ export class Hub {
       this.err(c, 'narrator_key');
       return;
     }
-    const max = role === 'player' ? config.maxPlayersPerRoom : config.maxNarratorsPerRoom;
-    if (this.store.countMembers(code, role) >= max) {
+    if (this.store.countMembers(code, role) >= maxMembers(role)) {
       this.err(c, 'room_full');
       return;
     }
@@ -636,7 +707,7 @@ export class Hub {
   close() {
     this.joins.stop();
     this.failedJoins.stop();
-    this.keyChanges.stop();
+    this.accessChanges.stop();
     this.idChanges.stop();
     this.closing = true;
     for (const ws of this.wss.clients) ws.terminate();

@@ -1,13 +1,12 @@
-import { expect, test, type Browser, type Locator, type Page, type WebSocketRoute } from '@playwright/test';
+import { expect, test, type Browser, type Page, type WebSocketRoute } from '@playwright/test';
 import {
-  createButton,
   createRoom,
   entered,
   joinAsPlayer,
   joinButton,
   joinWithId,
-  openJoinStep,
-  openReturnStep,
+  openIdField,
+  openJoinBox,
   userIdOf,
 } from './helpers.js';
 
@@ -19,50 +18,37 @@ async function roomWithAna(browser: Browser, page: Page) {
   return { code, narrator, anaId: await userIdOf(page) };
 }
 
-async function top(locator: Locator): Promise<number> {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error('not visible');
-  return box.y;
-}
-
-test('the return step has the User ID with its hint, then the room code and "Join"', async ({ page }) => {
-  await openJoinStep(page);
+test('the User ID is one closed line that opens the whole ID, "Copy" and "Forget this User ID"', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await context.newPage();
+  await page.goto('/');
+  const id = await userIdOf(page);
+  const line = page.getByRole('button', { name: `User ID ${id.slice(0, 8)}…` });
+  await expect(line).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByLabel('User ID')).toHaveCount(0);
-  const uid = await openReturnStep(page);
-  const codeTop = await top(page.getByLabel('Room code'));
-  expect(codeTop).toBeGreaterThan(await top(uid));
-  expect(await top(joinButton(page))).toBeGreaterThan(codeTop);
-  await expect(page.getByLabel('Your name')).toHaveCount(0);
-  await expect(page.getByText(/^Your User ID, the same in every room\. Don.t share it\.$/)).toBeVisible();
+
+  await line.click();
+  await expect(line).toHaveAttribute('aria-expanded', 'true');
+  const uid = page.getByLabel('User ID');
+  await expect(uid).toHaveValue(id);
   await expect(uid).toHaveAttribute('autocomplete', 'off');
   await expect(uid).toHaveAttribute('spellcheck', 'false');
   await expect(uid).toHaveAttribute('autocapitalize', 'none');
+  await expect(page.getByRole('button', { name: 'Forget this User ID' })).toBeVisible();
+  await page.getByRole('button', { name: 'Copy' }).click();
+  await expect(page.getByRole('alert')).toHaveText('ID copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(id);
 });
 
-test('the field and its hint in Portuguese', async ({ page }) => {
-  await openJoinStep(page);
-  await page.getByRole('button', { name: 'PT' }).click();
-  await page.getByRole('button', { name: 'Já jogo em outro aparelho' }).click();
-  await expect(page.getByLabel('ID do usuário')).toBeVisible();
-  await expect(page.getByText('Seu ID do usuário, o mesmo em todas as salas. Não compartilhe.')).toBeVisible();
-});
-
-test('the field is empty on a new device, then shows the device ID whatever the code; Join returns', async ({
-  browser,
-  page,
-}) => {
-  await page.goto('/return');
-  await expect(page.getByLabel('User ID')).toHaveValue('');
+test('the field shows the device ID whatever the code; Join returns', async ({ browser, page }) => {
   const { code, narrator, anaId } = await roomWithAna(browser, page);
-
-  await page.goto('/return');
-  const uid = page.getByLabel('User ID');
-  await expect(uid).toHaveValue(anaId);
+  await openJoinBox(page);
+  const uid = await openIdField(page);
   await page.getByLabel('Room code').fill('WXYZ6789');
   await expect(uid).toHaveValue(anaId);
-
-  await page.goto(`/r/${code}`);
-  await expect(page.getByText('You play as Ana')).toBeVisible();
+  await page.getByLabel('Room code').fill(code);
   await joinButton(page).click();
   await expect(page.locator('.avatars .av.me')).toBeVisible();
   await expect(page.locator('.keyscreen')).toHaveCount(0);
@@ -71,31 +57,19 @@ test('the field is empty on a new device, then shows the device ID whatever the 
   await expect(narrator.locator('.avatars .av')).toHaveCount(2);
 });
 
-test('an empty User ID is not accepted', async ({ page }) => {
-  await page.goto('/return');
-  await page.getByLabel('Room code').fill('ABCD2345');
-  await joinButton(page).click();
-  await expect(page.getByText('This is not a valid User ID.')).toBeVisible();
-  await expect(page.getByLabel('User ID')).toBeFocused();
-});
-
-test('a typed User ID is kept when the room code changes', async ({ page }) => {
-  await page.goto('/return');
-  await page.getByLabel('User ID').fill('something typed');
-  await page.getByLabel('Room code').fill('WXYZ6789');
-  await expect(page.getByLabel('User ID')).toHaveValue('something typed');
-});
-
-test('a malformed User ID is caught on the device', async ({ page }) => {
-  await page.goto('/return');
-  await page.getByLabel('Room code').fill('ABCD2345');
+test('a malformed User ID is caught on the device and kept in the field', async ({ page }) => {
+  await openJoinBox(page, 'Ana');
+  const ownId = await userIdOf(page);
+  const uid = await openIdField(page);
   for (const value of ['ana', '3f2a9c1e-7b4d', '3f2a9c1e-7b4d-4e8a-9f0c-zz']) {
-    await page.getByLabel('User ID').fill(value);
+    await uid.fill(value);
+    await page.getByLabel('Room code').fill('ABCD2345');
     await joinButton(page).click();
-    await expect(page.getByText('This is not a valid User ID.')).toBeVisible();
-    await expect(page.getByLabel('Room code')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveText('This is not a valid User ID.');
+    await expect(uid).toBeFocused();
+    await expect(uid).toHaveValue(value);
   }
-  expect(await page.evaluate(() => localStorage.getItem('pocket-shot:userid'))).toBeNull();
+  expect(await userIdOf(page)).toBe(ownId);
 });
 
 test('a User ID typed in capitals without hyphens works, and the role it has in the room wins', async ({ browser }) => {
@@ -110,36 +84,16 @@ test('a User ID typed in capitals without hyphens works, and the role it has in 
   expect(await userIdOf(phone)).toBe(ruiId);
   await expect(narrator.locator('.avatars .av')).toHaveCount(1);
 
-  await phone.goto('/return');
-  await expect(phone.getByLabel('User ID')).toHaveValue(ruiId);
-});
-
-test('Create room uses the device ID, not a typed one', async ({ browser, page }) => {
-  const { anaId } = await roomWithAna(browser, page);
-  await openJoinStep(page, 'Bia');
-  await (await openReturnStep(page)).fill('0b1c2d3e-4f50-4617-8899-aabbccddeeff');
-  await page.getByRole('button', { name: 'Back' }).click();
-  await expect(page.getByRole('heading', { name: 'Join a room' })).toBeVisible();
-  await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByRole('button', { name: 'Create a room' }).click();
-  await page.getByText('Narrator', { exact: true }).click();
-  await createButton(page).click();
-  await entered(page);
-  expect(await userIdOf(page)).toBe(anaId);
-  const rooms = await page.evaluate(
-    () =>
-      JSON.parse(localStorage.getItem('pocket-shot:rooms') ?? '{}') as Record<string, { role: string; token?: string }>,
-  );
-  const narratorEntry = Object.values(rooms).find((r) => r.role === 'gm');
-  expect(narratorEntry?.token).toBe(anaId);
+  await phone.goto('/');
+  await expect(await openIdField(phone)).toHaveValue(ruiId);
 });
 
 test('the field fits a 360 px phone', async ({ browser }) => {
   const page = await (await browser.newContext({ viewport: { width: 360, height: 640 } })).newPage();
-  await page.goto('/return');
-  await page.getByLabel('User ID').fill('3f2a9c1e-7b4d-4e8a-9f0c-2d6b1a5e8c47');
+  await page.goto('/');
+  const uid = await openIdField(page);
+  await uid.fill('3f2a9c1e-7b4d-4e8a-9f0c-2d6b1a5e8c47');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  const uid = page.getByLabel('User ID');
   expect(await uid.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
@@ -156,10 +110,7 @@ test('a device can forget its User ID; cancelling keeps it; the written-down ID 
   browser,
   page,
 }) => {
-  await page.goto('/return');
   const forget = page.getByRole('button', { name: 'Forget this User ID' });
-  await expect(page.getByLabel('User ID')).toBeVisible();
-  await expect(forget).toHaveCount(0);
   const { code, anaId } = await roomWithAna(browser, page);
   // a room still on an old per-room key goes too
   await page.evaluate(() => {
@@ -168,27 +119,25 @@ test('a device can forget its User ID; cancelling keeps it; the written-down ID 
     localStorage.setItem('pocket-shot:rooms', JSON.stringify(rooms));
   });
 
-  await openJoinStep(page);
-  await page.getByLabel('Room code').fill(code);
+  await openJoinBox(page);
   await expect(page.locator('.recent .go')).toHaveCount(2);
-  await openReturnStep(page);
+  const uid = await openIdField(page);
   await forget.click();
   const ask = page.getByRole('alertdialog');
   await expect(ask).toContainText(
     'This device forgets your User ID and its Recent rooms. Without the ID written down you cannot get back in. Forget it?',
   );
   await ask.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByLabel('User ID')).toHaveValue(anaId);
+  await expect(uid).toHaveValue(anaId);
 
   await forget.click();
   await ask.getByRole('button', { name: 'Confirm' }).click();
-  await expect(page.getByLabel('User ID')).toHaveValue('');
-  await expect(forget).toHaveCount(0);
-  await expect(page.getByLabel('Room code')).toHaveValue(code);
-  await page.getByRole('button', { name: 'Back' }).click();
-  await expect(page.getByLabel('Your name')).toHaveValue('Ana');
   await expect(page.locator('.recent')).toHaveCount(0);
-  expect((await storedKeys(page)).filter((k) => /^(userid|idchange|rooms|gmkeys|sheet:)/.test(k))).toEqual([]);
+  await expect(page.getByLabel('Your name')).toHaveValue('Ana');
+  const newId = await userIdOf(page);
+  expect(newId).not.toBe(anaId);
+  await expect(uid).toHaveValue(newId);
+  expect((await storedKeys(page)).filter((k) => /^(idchange|rooms|gmkeys|sheet:)/.test(k))).toEqual([]);
 
   await joinWithId(page, code, anaId);
   await entered(page);
@@ -196,8 +145,9 @@ test('a device can forget its User ID; cancelling keeps it; the written-down ID 
 });
 
 test('forgetting the User ID in Portuguese keeps the language', async ({ browser, page }) => {
-  await roomWithAna(browser, page);
-  await page.goto('/return');
+  const { anaId } = await roomWithAna(browser, page);
+  await page.goto('/');
+  await openIdField(page);
   await page.getByRole('button', { name: 'PT' }).click();
   await page.getByRole('button', { name: 'Esquecer este ID' }).click();
   const ask = page.getByRole('alertdialog');
@@ -205,9 +155,9 @@ test('forgetting the User ID in Portuguese keeps the language', async ({ browser
     'Este aparelho esquece seu ID do usuário e as salas recentes. Sem o ID anotado você não consegue voltar. Esquecer?',
   );
   await ask.getByRole('button', { name: 'Confirmar' }).click();
-  await expect(page.getByLabel('ID do usuário')).toHaveValue('');
+  await expect(page.getByLabel('ID do usuário')).not.toHaveValue(anaId);
   await page.reload();
-  await expect(page.getByLabel('ID do usuário')).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Criar uma sala' })).toBeVisible();
 });
 
 test('an open tab keeps playing after another tab forgot the User ID, and never writes it back', async ({
@@ -223,12 +173,15 @@ test('an open tab keeps playing after another tab forgot the User ID, and never 
     sockets.push(ws);
   });
   await joinAsPlayer(tab, code, 'Ana');
+  const anaId = await userIdOf(tab);
 
   const home = await context.newPage();
-  await home.goto('/return');
+  await home.goto('/');
+  const uid = await openIdField(home);
   await home.getByRole('button', { name: 'Forget this User ID' }).click();
   await home.getByRole('alertdialog').getByRole('button', { name: 'Confirm' }).click();
-  await expect(home.getByLabel('User ID')).toHaveValue('');
+  await expect(uid).not.toHaveValue(anaId);
+  const newId = await userIdOf(home);
 
   // the connection drops and comes back: the same character, and nothing saved
   const before = sockets.length;
@@ -240,7 +193,8 @@ test('an open tab keeps playing after another tab forgot the User ID, and never 
   const name = tab.locator('input[data-k=name]');
   await name.fill('Ana Maria');
   await expect(narrator.locator('input[data-k=name]')).toHaveValue('Ana Maria');
-  expect((await storedKeys(tab)).filter((k) => /^(userid|rooms|gmkeys)/.test(k))).toEqual([]);
+  expect((await storedKeys(tab)).filter((k) => /^(rooms|gmkeys)/.test(k))).toEqual([]);
+  expect(await userIdOf(tab)).toBe(newId);
 
   await tab.getByRole('button', { name: 'Menu' }).click();
   await expect(tab.locator('.menu')).toHaveClass(/open/);

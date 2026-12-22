@@ -3,7 +3,7 @@ import { t, setLang, onLang, rulePanels, ruleLabels, errorText, type Lang } from
 import type { HomeNotice } from '../home';
 import { cleanName } from '../home/form';
 import { langSwitch } from '../home/parts';
-import { rooms, narratorKeys, profile, settings, userId, idChange, USER_ID_STORAGE_KEY } from '../store';
+import { rooms, narratorKeys, profile, settings, userId, idChange, forgetCount, USER_ID_STORAGE_KEY } from '../store';
 import { cancelDialog, confirmDialog } from '../dialog';
 import type { ClientMsg, ErrorCode, Member, Role, ServerMsg } from '../../../shared/protocol';
 import type { EnterOpts } from '../main';
@@ -47,6 +47,10 @@ export class Room {
   private linkRefused: boolean;
   /** The saved per-room key got key_invalid: from then on this tab joins with the device's User ID (01.08). */
   private savedKeyFailed = false;
+  /** The member this tab plays: known before 'joined' when the room was opened again in another role. */
+  private memberId?: string;
+  /** Undefined when the device had already forgotten its ID before this room was opened again in another role. */
+  private forgetsAtStart?: number = forgetCount();
   /** Waiting for another tab of this device to store the new User ID after a change (see afterIdChanged). */
   private holding = false;
   private holdTimer?: number;
@@ -67,6 +71,11 @@ export class Room {
     this.legacyKey = opts.legacyKey;
     this.expected = !!opts.expected;
     this.linkRefused = !!opts.linkRefused;
+    this.memberId = opts.memberId;
+    if (opts.forgottenKeys) {
+      this.sent = opts.forgottenKeys;
+      this.forgetsAtStart = undefined;
+    }
     document.body.className = 'in-room';
     this.view = makeView(this.context());
     this.offLang = onLang(() => this.render());
@@ -136,9 +145,19 @@ export class Room {
     return this.sent?.userId ?? this.sent?.token;
   }
 
+  /** True once another tab made the device forget the ID this tab plays with (ADR 02.09). */
+  private deviceForgot() {
+    return forgetCount() !== this.forgetsAtStart;
+  }
+
+  /** The device's User ID; undefined once the device forgot the one this tab plays with, although it has a new one. */
+  private deviceId() {
+    return this.deviceForgot() ? undefined : userId.get();
+  }
+
   /** True when this tab plays with the device's User ID, so "My User ID" and "Change my User ID" apply to it. */
   private playsDeviceId() {
-    return this.confirmed && !!this.sent?.userId && this.sent.userId === userId.get();
+    return this.confirmed && !!this.sent?.userId && this.sent.userId === this.deviceId();
   }
 
   /**
@@ -149,7 +168,7 @@ export class Room {
   private join() {
     this.confirmed = false;
     if (this.holding) return;
-    if (!this.sent || userId.get()) {
+    if (!this.sent || this.deviceId()) {
       this.sent = joinRequest({
         typedId: this.typedId,
         legacyKey: this.legacyKey,
@@ -220,27 +239,36 @@ export class Room {
     const moved = !!this.sent?.adopt && m.token === this.sent.adopt;
     // a typed ID that found its character becomes the device's ID; one that made a new character does not (S2-1), also
     // when the tab reconnects and finds the character it made itself
-    const reconnected = s.me?.id === m.you.id;
+    const reconnected = this.memberId === m.you.id;
     if (this.typedId && !m.created && !reconnected) {
       userId.save(this.typedId);
       this.typedId = undefined;
     }
-    // the role this User ID already has in the room wins over the one asked for (Q14)
+    // the role this User ID already has in the room wins over the one asked for (Q14); a narrator may also have
+    // changed it while this tab was in the room (ADR 03.10). An old per-room key that still works is used again
     if (m.you.role !== this.role) {
-      this.reopen(m.you.role, { expected: true, legacyKey: moved ? undefined : this.legacyKey });
+      this.reopen(m.you.role, {
+        expected: true,
+        typedId: this.typedId,
+        memberId: this.memberId,
+        legacyKey: moved ? undefined : this.sent?.token,
+        forgottenKeys: this.deviceForgot() ? this.sent : undefined,
+      });
       return false;
     }
-    // the return step may send a stand-in name, so a device without a name takes the one of the character it found.
+    // the home screen may send a stand-in name, so a device without a name takes the one of the character it found.
     // A character with the very name sent is one that this device made itself, with the stand-in name
     const saved = profile.load();
     if (!m.created && m.you.name !== this.name && !cleanName(saved.name)) profile.save({ ...saved, name: m.you.name });
-    const previous = this.typedId !== undefined && userId.get() !== undefined;
+    // an ID this device made but never used has no character to go back to
+    const previous = this.typedId !== undefined && this.deviceId() !== undefined && userId.shown();
     if (m.created && m.you.role === 'player' && (this.expected || this.typedId)) s.notFound = { previous };
     else if (s.me?.id !== m.you.id) s.notFound = undefined;
     this.legacyKey = undefined;
     this.expected = true;
     this.confirmed = true;
     s.me = m.you;
+    this.memberId = m.you.id;
     s.members = m.members;
     s.sheets = m.sheets;
     s.rolls = m.rolls;
@@ -254,7 +282,7 @@ export class Room {
     if (moved && !userId.movedShown()) {
       userId.markMovedShown();
       this.showKey(m.token, true);
-    } else if (m.token === userId.get() && !userId.shown()) {
+    } else if (m.token === this.deviceId() && !userId.shown()) {
       userId.markShown();
       this.showKey(m.token);
     } else {
@@ -276,14 +304,14 @@ export class Room {
    */
   private saveEntry(token: string, keyCreatedAt: number) {
     const me = this.state.me;
-    if (!me || !userId.get()) return;
+    if (!me || !this.deviceId()) return;
     rooms.saveIfMine(
       {
         code: this.code,
         role: this.role,
         name: me.name,
         token,
-        ...(token === userId.get() ? { usesDeviceId: true as const } : {}),
+        ...(token === this.deviceId() ? { usesDeviceId: true as const } : {}),
         memberId: me.id,
         keyCreatedAt,
         lastAt: Date.now(),
@@ -297,7 +325,7 @@ export class Room {
     const L = t();
     if (code === 'key_invalid') {
       // a saved per-room key that no longer works: drop it and come in with the device's ID (01.08), if it has one
-      if (this.sent?.token && !this.legacyKey && userId.get()) {
+      if (this.sent?.token && !this.legacyKey && this.deviceId()) {
         rooms.forgetKey(this.code, this.role, this.sent.token);
         this.savedKeyFailed = true;
         this.expected = true;
@@ -320,6 +348,11 @@ export class Room {
       this.reopen('player', { typedId, legacyKey, expected, linkRefused: true });
       return true;
     }
+    // in the room it is the answer to a change of role
+    if (code === 'room_full' && this.confirmed) {
+      this.toast(L.roleFull);
+      return false;
+    }
     if (code === 'room_not_found' || code === 'room_full') {
       if (code === 'room_not_found') rooms.forget(this.code, this.role);
       this.exit(L.errors[code]);
@@ -340,7 +373,7 @@ export class Room {
       this.exit(t().errors.id_changed);
       return true;
     }
-    const next = afterIdChanged(mine, userId.get(), idChange.read(), Date.now());
+    const next = afterIdChanged(mine, this.deviceId(), idChange.read(), Date.now());
     if (next === 'rejoin') return false;
     if (next === 'wait') {
       this.holding = true;
@@ -354,7 +387,7 @@ export class Room {
 
   /** Another tab stored a User ID: a tab waiting for it joins with it (see onIdChanged). */
   private onStorage = (e: StorageEvent) => {
-    if (this.holding && e.key === USER_ID_STORAGE_KEY && userId.get()) this.stopHolding();
+    if (this.holding && e.key === USER_ID_STORAGE_KEY && this.deviceId()) this.stopHolding();
   };
 
   /** Stops waiting for the new User ID: joins with it, or, if it never came, goes home as for another device. */
@@ -362,7 +395,7 @@ export class Room {
     clearTimeout(this.holdTimer);
     this.holding = false;
     const mine = this.sent?.userId;
-    const stored = userId.get();
+    const stored = this.deviceId();
     if (mine && (!stored || stored === mine)) {
       userId.clearIf(mine);
       this.exit(t().errors.id_changed);
@@ -673,7 +706,7 @@ export class Room {
 
   // ---------- User ID ----------
   private showMyId() {
-    const id = userId.get();
+    const id = this.deviceId();
     if (id) this.showKey(id);
   }
 
