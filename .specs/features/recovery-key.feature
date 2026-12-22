@@ -15,7 +15,7 @@ Feature: My User ID: see it, copy it, change it
   and once after this device's rooms move to one User ID (see "One User ID in every room").
   Otherwise it opens from the menu item "My User ID" ("Meu ID do usuário").
   In the menu, "My User ID", "Change my User ID" and, for players, "Leave and delete my sheet" are together under the
-  label "My account" ("Minha conta"); "Leave room" is not. Without any of these items the label is hidden.
+  label "My account" ("Minha conta"); "Leave room" is a button at the top of the room. Without any of these items the label is hidden.
   "Change my User ID" ("Trocar meu ID do usuário") makes a new ID for all my rooms at once; the old one stops
   working in every room, on other devices and wherever it is written down.
   All texts exist in Portuguese and English.
@@ -31,9 +31,9 @@ Feature: My User ID: see it, copy it, change it
     And it says "This ID opens all your rooms. Don't share it. Write it down to use on another device."
     And it shows no room code, no character name, no date and no QR code
 
-  Scenario: The key screen offers only Copy and Close
+  Scenario: The key screen offers only Copy and a way on
     Given I see the "Your User ID" screen
-    Then I see the buttons "Copy" and "Close"
+    Then I see the buttons "Copy" and "Go to the room", or "Close" when I opened it from the menu
     And I see no "Print" or "Share" button
 
   Scenario: Copying the User ID

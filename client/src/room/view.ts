@@ -72,6 +72,8 @@ export interface RoleView {
   slides(): Slide[];
   /** Fixed elements placed over the room (e.g. the player's roll picker). */
   overlays?(): HTMLElement[];
+  /** This device has a copy of the sheet to show while the server cannot be reached. */
+  hasSavedSheet?(): boolean;
   /** Short text at the top of the menu. */
   menuNote?(): string;
   /** Menu entries after "Share" and "Rolls". */

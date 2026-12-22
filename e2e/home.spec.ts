@@ -44,9 +44,56 @@ async function otherRoom(browser: Browser) {
 }
 
 async function leaveRoom(page: Page) {
-  await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Leave room', exact: true }).click();
 }
+
+test('the first join goes in order: entering, my User ID, then the loaded room', async ({ browser, page }) => {
+  const { code } = await otherRoom(browser);
+  // the server's answer waits until the test lets it through
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.routeWebSocket('**/ws', (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((m) => void held.then(() => ws.send(m)));
+  });
+  await openJoinBox(page, 'Ana');
+  await codeField(page).fill(code);
+  await joinButton(page).click();
+  await expect(page.getByText(`Entering room ${code}…`)).toBeVisible();
+  await expect(page.locator('.topbar, .track, .keyscreen')).toHaveCount(0);
+  await expect(page.getByText('This is taking a while.')).toBeVisible();
+
+  answer();
+  const screen = page.locator('.keyscreen');
+  await expect(screen).toBeVisible();
+  await expect(page.locator('.entering')).toHaveCount(0);
+  await screen.getByRole('button', { name: 'Go to the room' }).click();
+  await expect(screen).toHaveCount(0);
+  await expect(page.locator('input[data-k=name]')).toHaveValue('Ana');
+});
+
+test('while the server does not answer, I can leave, or go on with the sheet saved on this phone', async ({
+  browser,
+  page,
+}) => {
+  const { code } = await otherRoom(browser);
+  await joinAsPlayer(page, code, 'Ana');
+  await notes(page).fill('Owes Rui a favour');
+  await leaveRoom(page);
+  await page.routeWebSocket('**/ws', () => {});
+
+  await openJoinBox(page, 'Ana');
+  await codeField(page).fill('WXYZ6789');
+  await joinButton(page).click();
+  await expect(page.getByText('Entering room WXYZ6789…')).toBeVisible();
+  await page.getByRole('button', { name: 'Leave room' }).click();
+  await expectHome(page);
+
+  await page.goto('/');
+  await box(page, 'Join a room').click();
+  await page.locator('.recent .go').click();
+  await expect(notes(page)).toHaveValue('Owes Rui a favour');
+});
 
 test('the app QR opens full screen and closes with Escape', async ({ page }) => {
   await page.goto('/');
@@ -469,10 +516,9 @@ test('browser Back in a room shows the home screen; Forward does not enter the r
 test('"Leave room" shows the home screen without a notice, also after a double tap', async ({ page }) => {
   await page.goto('about:blank');
   const code = await createRoom(page, 'Rui');
-  await page.locator('.menu').evaluate((menu) => {
-    const leave = [...menu.querySelectorAll('button')].find((b) => b.textContent === 'Leave room');
-    leave?.click();
-    leave?.click();
+  await page.getByRole('button', { name: 'Leave room' }).evaluate((leave: HTMLButtonElement) => {
+    leave.click();
+    leave.click();
   });
   await expectHome(page);
   await expect(page.locator('.notice')).toHaveCount(0);
@@ -580,8 +626,7 @@ for (const how of ['browser Back', '"Leave room"'])
         history.back();
         return;
       }
-      const buttons = [...document.querySelectorAll<HTMLButtonElement>('.menu button')];
-      buttons.find((b) => b.textContent === 'Leave room')?.click();
+      document.querySelector<HTMLButtonElement>('.topbar #exit')?.click();
     }, how);
     await expectHome(page);
     await expect(notes(narrator)).toHaveValue('Owes Rui a favour');
@@ -644,7 +689,7 @@ test('a player who created the room invites its narrator, until one joins', asyn
   const ana = await newPage(browser);
   await joinAsPlayer(ana, new URL(link).pathname.slice(3), 'Ana');
   await ana.getByRole('button', { name: 'Menu' }).click();
-  await expect(ana.getByRole('button', { name: 'Leave room', exact: true })).toBeVisible();
+  await expect(ana.locator('.menu.open')).toBeVisible();
   await expect(ana.getByRole('button', { name: 'Invite the narrator' })).toHaveCount(0);
 
   const rui = await newPage(browser);
@@ -655,7 +700,7 @@ test('a player who created the room invites its narrator, until one joins', asyn
   await expect(me(rui)).toHaveAttribute('aria-label', 'Rui (Narrator, online)');
   await expect(page.locator('.avatars .av.gm')).toHaveCount(1);
   await menu.click();
-  await expect(page.getByRole('button', { name: 'Leave room', exact: true })).toBeVisible();
+  await expect(page.locator('.menu.open')).toBeVisible();
   await expect(invite).toHaveCount(0);
 });
 

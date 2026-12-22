@@ -18,7 +18,7 @@ Companion app for **One Page RPG**: an interactive character sheet, the rules, r
 - **Narrator:** sees every player's sheet in real time (read-only for now) and can remove a player from the room.
 - **Rolls:** the player taps the die on two attributes; the **server** rolls (2 dice per attribute using the *current* score plus the Lucky die) and sends the result to the whole room. The last 50 rolls are kept per room.
 - **Presence:** round floating icons with each name's initials at the top. Black = online, dashed = offline, diamond = narrator.
-- **Leaving:** "Leave room" keeps the sheet so you can come back; "Leave and delete my sheet" removes the participant and the sheet.
+- **Leaving:** the "Leave" button at the top of the room keeps the sheet so you can come back; "Leave and delete my sheet" removes the participant and the sheet.
 - **Languages:** Portuguese and English (selector on the home screen and in the room menu).
 - **Inactivity:** a room counts as active when someone enters it. Rooms nobody entered for more than **365 days** are deleted along with participants, sheets and rolls.
 

@@ -71,10 +71,18 @@ export class PlayerView implements RoleView {
     }
   }
 
+  private savedSheet() {
+    return localSheet.load(this.ctx.code, this.joiningAs())?.sheet;
+  }
+
+  hasSavedSheet() {
+    return !!this.savedSheet();
+  }
+
   slides(): Slide[] {
     const L = t(),
-      { state, code } = this.ctx;
-    const s = state.me ? state.sheets[state.me.id] : localSheet.load(code, this.joiningAs())?.sheet;
+      { state } = this.ctx;
+    const s = state.me ? state.sheets[state.me.id] : this.savedSheet();
     if (!s) {
       this.sheet = undefined;
       return [{ label: L.sheet, el: state.notFound ? this.notFoundCard(state.notFound) : this.connectingCard() }];
@@ -109,7 +117,7 @@ export class PlayerView implements RoleView {
     return card;
   }
 
-  /** No sheet to show yet: before the first 'joined', or when the connection dropped before the sheet was made. */
+  /** No sheet to show yet: when the connection dropped before the sheet was made. */
   private connectingCard(): HTMLElement {
     const card = document.createElement('article');
     card.className = 'p waiting';

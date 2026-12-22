@@ -62,7 +62,7 @@ export async function joinAsPlayer(page: Page, code: string, name: string) {
 export async function closeKeyScreen(page: Page): Promise<void> {
   const screen = page.locator('.keyscreen');
   await expect(screen).toBeVisible();
-  await screen.getByRole('button', { name: 'Close' }).click();
+  await screen.locator('.ks-close').click();
   await expect(screen).toBeHidden();
 }
 

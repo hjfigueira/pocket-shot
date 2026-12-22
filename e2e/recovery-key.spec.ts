@@ -36,7 +36,7 @@ test("a device's very first join shows its User ID as text with the warning, Cop
   await expect(screen.locator('.ks-id')).toHaveText(UUID_V4);
   await expect(screen.locator('svg.qr')).toHaveCount(0);
   await expect(screen).not.toContainText('Rui');
-  await expect(screen.getByRole('button')).toHaveText(['Copy', 'Close']);
+  await expect(screen.getByRole('button')).toHaveText(['Copy', 'Go to the room']);
   expect(await screen.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   const id = await screen.locator('.ks-id').innerText();
   expect(page.url()).not.toContain(id);
@@ -69,8 +69,8 @@ test('a new device that joins as a player sees its User ID once, in Portuguese t
   await expect(
     screen.getByText('Este ID abre todas as suas salas. Não compartilhe. Anote para usar em outro aparelho.'),
   ).toBeVisible();
-  await expect(screen.getByRole('button')).toHaveText(['Copiar', 'Fechar']);
-  await screen.getByRole('button', { name: 'Fechar' }).click();
+  await expect(screen.getByRole('button')).toHaveText(['Copiar', 'Ir para a sala']);
+  await screen.getByRole('button', { name: 'Ir para a sala' }).click();
   await openMenu(page);
   await expect(page.getByRole('button', { name: 'Meu ID do usuário', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Trocar meu ID do usuário' })).toBeVisible();

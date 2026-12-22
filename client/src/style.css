@@ -379,6 +379,35 @@ html:has(body.home) {
 }
 
 /* ---------- room ---------- */
+.entering {
+  margin: auto;
+  padding: 16px;
+  text-align: center;
+  font: var(--text-body);
+  /* most joins are quicker than this, and then nothing flashes */
+  animation: appear 0.2s 0.3s both;
+}
+.entering.slow {
+  animation: none;
+}
+.entering .link {
+  margin: 8px auto 0;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+.exit {
+  flex: none;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #000;
+  background: #fff;
+  color: #000;
+  cursor: pointer;
+  font: var(--text-label);
+}
 body.in-room #app {
   display: flex;
   flex-direction: column;

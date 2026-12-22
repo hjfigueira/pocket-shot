@@ -15,6 +15,9 @@ import { openKeyScreen } from './keyscreen';
 import { installMode, onInstallChange, promptInstall } from '../pwa';
 import type { Action, RoleView, RoleViewFactory, RoomContext, RoomState, Slide } from './view';
 
+/** How long to wait for the server before saying so. */
+const ENTER_WAIT_MS = 2500;
+
 /**
  * The room screen shared by every role: connection, slide track and nav, presence, menu frame, rolls, toasts.
  * Role-specific UI comes from a RoleView (see view.ts); nothing here should check the role beyond
@@ -55,6 +58,9 @@ export class Room {
   private holding = false;
   private holdTimer?: number;
   private closeKeyScreen?: () => void;
+  /** The server has not let us in within ENTER_WAIT_MS, so the phone may be offline (see render). */
+  private slow = false;
+  private slowTimer = window.setTimeout(() => this.onSlow(), ENTER_WAIT_MS);
 
   constructor(
     private root: HTMLElement,
@@ -100,6 +106,7 @@ export class Room {
 
   destroy() {
     cancelDialog();
+    clearTimeout(this.slowTimer);
     this.conn?.close();
     this.offLang();
     this.offInstall();
@@ -281,10 +288,10 @@ export class Room {
     this.render();
     if (moved && !userId.movedShown()) {
       userId.markMovedShown();
-      this.showKey(m.token, true);
+      this.showKey(m.token, { moved: true, entering: true });
     } else if (m.token === this.deviceId() && !userId.shown()) {
       userId.markShown();
-      this.showKey(m.token);
+      this.showKey(m.token, { entering: true });
     } else {
       this.tellLinkRefused();
     }
@@ -358,6 +365,11 @@ export class Room {
       this.exit(L.errors[code]);
       return true;
     }
+    // not in the room yet: there is nothing to stay for
+    if (!this.state.me) {
+      this.exit(errorText(code));
+      return true;
+    }
     this.toast(errorText(code));
     return false;
   }
@@ -409,7 +421,36 @@ export class Room {
   }
 
   // ---------- layout ----------
+  /**
+   * The room is drawn once the server let us in, so it never shows half loaded: first "Entering", then "Your User ID"
+   * on a device's first join, then the room. Only a player without a connection gets the sheet saved on the phone.
+   */
   private render() {
+    if (this.state.me || (this.slow && this.view.hasSavedSheet?.())) this.renderRoom();
+    else this.renderEntering();
+  }
+
+  private onSlow() {
+    if (this.state.me) return;
+    this.slow = true;
+    this.render();
+  }
+
+  private renderEntering() {
+    const L = t();
+    this.root.innerHTML = `<div class="entering${this.slow ? ' slow' : ''}"><p role="status">${L.entering(this.code)}</p>
+${this.slow ? `<p>${L.enteringSlow}</p>` : ''}
+<button type="button" class="link" id="exit">${L.leave}</button></div>`;
+    findElement(this.root, '#exit', HTMLButtonElement).addEventListener('click', () => this.leave());
+  }
+
+  private leave() {
+    this.sendPending();
+    if (this.confirmed) this.conn?.send({ t: 'leave', deleteSheet: false });
+    this.exit();
+  }
+
+  private renderRoom() {
     const L = t();
     const keep = this.slides[this.cur]?.memberId ?? this.cur;
     this.slides = [...this.view.slides()];
@@ -419,7 +460,7 @@ export class Room {
       this.slides.push({ label: ruleLabels()[i] ?? '', el: tmp.firstElementChild as HTMLElement });
     });
 
-    this.root.innerHTML = `<div class="topbar"><button type="button" class="codechip" aria-label="${L.roomQr}" aria-haspopup="dialog"><small>${L.code}</small>${this.code}</button><div class="avatars"></div></div>
+    this.root.innerHTML = `<div class="topbar"><button type="button" class="codechip" aria-label="${L.roomQr}" aria-haspopup="dialog"><small>${L.code}</small>${this.code}</button><div class="avatars"></div><button type="button" class="exit" id="exit" aria-label="${L.leave}">${L.leaveShort}</button></div>
 <p class="conn" role="status">${L.offline}</p>
 <div class="track" role="region" aria-label="${esc(L.sheet)}"></div>
 <div class="rollcards" aria-live="polite"></div>
@@ -454,6 +495,7 @@ export class Room {
       e.stopPropagation();
       this.openCodePanel(chip);
     });
+    findElement(this.root, '#exit', HTMLButtonElement).addEventListener('click', () => this.leave());
     const more = findElement(this.root, '.more', HTMLButtonElement),
       menu = findElement(this.root, '.menu', HTMLDivElement);
     more.addEventListener('click', (e) => {
@@ -673,14 +715,6 @@ export class Room {
             },
           ]
         : []),
-      {
-        label: L.leave,
-        run: () => {
-          this.sendPending();
-          this.conn?.send({ t: 'leave', deleteSheet: false });
-          this.exit();
-        },
-      },
     ];
     menu.append(...items.map((a) => this.actionButton(a, close)));
 
@@ -710,10 +744,9 @@ export class Room {
     if (id) this.showKey(id);
   }
 
-  /** `moved`: the first room that moved to the device's ID, so the screen also says that rooms now share it. */
-  private showKey(token: string, moved = false) {
+  private showKey(token: string, on: { moved?: boolean; entering?: boolean } = {}) {
     this.closeKeyScreen?.();
-    this.closeKeyScreen = openKeyScreen({ token, moved, onClose: () => this.tellLinkRefused() });
+    this.closeKeyScreen = openKeyScreen({ token, ...on, onClose: () => this.tellLinkRefused() });
   }
 
   /**

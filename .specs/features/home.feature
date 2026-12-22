@@ -34,6 +34,12 @@ Feature: Home screen
     When I press "Join a room", type "ABCD2345" and press "Join"
     Then I am in room "ABCD2345" as player "Ana"
 
+  Scenario: Entering in order
+    Given a phone that has never opened the app
+    When I join room "ABCD2345" as "Ana"
+    Then I see "Entering room ABCD2345…" until the server answers
+    And then "Your User ID", and after "Go to the room" the loaded room
+
   Scenario: Going back to a recent room
     Given I played "Ana" in room "ABCD2345" on this device
     When I press "Join a room" and tap "ABCD2345"

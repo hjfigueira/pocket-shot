@@ -6,6 +6,8 @@ export interface KeyScreenOptions {
   token: string;
   /** Shown once after the device's rooms started moving to one User ID (ADR 01.08). */
   moved?: boolean;
+  /** Shown on the way into a room, so its button goes on to the room. */
+  entering?: boolean;
   onClose?: () => void;
 }
 
@@ -25,7 +27,7 @@ export function openKeyScreen(o: KeyScreenOptions): () => void {
 <p class="ks-id" aria-label="${esc(L.userId)}">${esc(o.token)}</p>
 <p class="ks-warn">${esc(L.keyWarn)}</p>
 ${o.moved ? `<p class="ks-small">${esc(L.idMoved)}</p>` : ''}
-<div class="ks-actions"><button type="button" data-a="copy">${L.copy}</button><button type="button" class="ks-close" data-a="close">${L.close}</button></div>
+<div class="ks-actions"><button type="button" data-a="copy">${L.copy}</button><button type="button" class="ks-close" data-a="close">${o.entering ? L.goToRoom : L.close}</button></div>
 <p class="ks-status" role="status"></p>
 </div>`;
 
