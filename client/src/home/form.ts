@@ -12,8 +12,6 @@ export interface HomeForm {
   role: Role;
   code: string;
   uid: UserIdField;
-  /** "I already have a User ID" is open on the join step. */
-  uidOpen: boolean;
 }
 
 export const emptyUserIdField = (): UserIdField => ({ value: '', shown: '', fromLink: false });
@@ -25,7 +23,7 @@ export const emptyUserIdField = (): UserIdField => ({ value: '', shown: '', from
 export function freshForm(previous?: HomeForm): HomeForm {
   const saved = profile.load();
   const { name, role } = previous && !cleanName(saved.name) ? previous : saved;
-  return { name, role, code: '', uid: refreshField(emptyUserIdField(), userId.get()), uidOpen: false };
+  return { name, role, code: '', uid: refreshField(emptyUserIdField(), userId.get()) };
 }
 
 export const saveProfile = (form: HomeForm) => profile.save({ name: form.name, role: form.role });

@@ -18,21 +18,34 @@ export async function continueWithName(page: Page, name?: string): Promise<void>
   await page.getByRole('button', { name: 'Continue' }).click();
 }
 
+/** Opens the app and goes on to the choice step, from the greeting when the device has Recent rooms. */
+async function openChoiceStep(page: Page, name?: string): Promise<void> {
+  await page.goto('/');
+  const another = page.getByRole('button', { name: 'Another room' });
+  if (!(await another.isVisible())) {
+    await continueWithName(page, name);
+    return;
+  }
+  if (name) {
+    await page.getByRole('button', { name: 'Change name' }).click();
+    await continueWithName(page, name);
+  }
+  await another.click();
+}
+
 /** Opens the app and goes on to the join step. */
 export async function openJoinStep(page: Page, name?: string): Promise<void> {
-  await page.goto('/');
-  await continueWithName(page, name);
+  await openChoiceStep(page, name);
   await page.getByRole('button', { name: 'Join a room' }).click();
 }
 
 /** Opens the app and goes on to the create step. */
 export async function openCreateStep(page: Page, name?: string): Promise<void> {
-  await page.goto('/');
-  await continueWithName(page, name);
+  await openChoiceStep(page, name);
   await page.getByRole('button', { name: 'Create a room' }).click();
 }
 
-/** "Join" on the join step; exact, because "Join a room" contains it too. */
+/** "Join" on the join and return steps; exact, because "Join a room" contains it too. */
 export const joinButton = (page: Page) => page.getByRole('button', { name: 'Join', exact: true });
 export const createButton = (page: Page) => page.getByRole('button', { name: 'Create room', exact: true });
 
@@ -46,11 +59,10 @@ export async function createRoom(page: Page, name: string): Promise<string> {
   return chip.replace(/\s+/g, '').slice(-8);
 }
 
-/** Opens "I already have a User ID" on the join step, if it is closed, and returns the User ID field. */
-export async function openUserId(page: Page): Promise<Locator> {
-  const box = page.locator('.uidbox');
-  if (!(await box.evaluate((el: HTMLDetailsElement) => el.open))) await box.locator('summary').click();
-  return page.locator('#uid');
+/** Presses "I play on another device" on the name step or the join step, and returns the User ID field. */
+export async function openReturnStep(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'I play on another device' }).click();
+  return page.getByLabel('User ID');
 }
 
 /** Joins a room this device has not been narrator of, from the join step and with this device's User ID. */
@@ -69,7 +81,7 @@ export async function closeKeyScreen(page: Page): Promise<void> {
   await expect(screen).toBeHidden();
 }
 
-/** The User ID this device holds (what its key screen shows and the join step's field is filled with). */
+/** The User ID this device holds (what its key screen shows and the return step's field is filled with). */
 export async function userIdOf(page: Page): Promise<string> {
   const id = await page.evaluate(
     () => (JSON.parse(localStorage.getItem('pocket-shot:userid') ?? '{}') as { id?: string }).id ?? '',
@@ -78,11 +90,11 @@ export async function userIdOf(page: Page): Promise<string> {
   return id;
 }
 
-/** Types a room code and a User ID on the join step and presses Join. */
-export async function joinWithId(page: Page, code: string, id: string, name?: string): Promise<void> {
-  await openJoinStep(page, name);
+/** Types a User ID and a room code on the return step and presses Join. */
+export async function joinWithId(page: Page, code: string, id: string): Promise<void> {
+  await page.goto('/return');
+  await page.getByLabel('User ID').fill(id);
   await page.getByLabel('Room code').fill(code);
-  await (await openUserId(page)).fill(id);
   await joinButton(page).click();
 }
 

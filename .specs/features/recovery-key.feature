@@ -182,7 +182,7 @@ Feature: My User ID: see it, copy it, change it
     When I choose "Change my User ID" on my phone and confirm
     Then my tablet leaves the room
     And it shows the join step with "Your User ID was changed on another device. Type the new one to continue."
-    And its "User ID" field is empty
+    And the "User ID" field on its return step is empty
 
   Scenario: The other-device message in Portuguese
     Given the app language is Portuguese

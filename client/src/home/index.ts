@@ -12,14 +12,14 @@ import { renderJoin } from './join';
 import { renderName } from './name';
 import { closeOverlay } from './overlay';
 import { hideHomeToast, langSwitch } from './parts';
+import { renderReturn } from './return';
 
 /** A message at the top of the home screen. */
 export type HomeNotice = string;
 
 /** How the steps move on. main.ts does it, because it alone writes addresses (ADR 06.01). */
 export interface HomeNav {
-  goTo: (step: 'join' | 'create') => void;
-  continueFromName: () => void;
+  goTo: (step: Step) => void;
   goBack: () => void;
   enter: (code: string, role: Role, name: string, opts?: EnterOpts) => void;
 }
@@ -28,6 +28,10 @@ export interface HomeNav {
 export interface StepContext {
   form: HomeForm;
   nav: HomeNav;
+  /** The room code when the address is a room link. */
+  linkCode?: string;
+  /** What is typed after "Change name" on the name step; undefined while the name is not being changed. */
+  newName?: string;
   /** Aborted when the user leaves this step. */
   signal: AbortSignal;
   /** "Create room" was pressed and the answer has not come yet. */
@@ -37,6 +41,8 @@ export interface StepContext {
 
 export interface HomeView {
   notice?: HomeNotice;
+  /** The room code when the address is a room link. */
+  linkCode?: string;
   /** The page has just loaded, so nothing takes the focus. */
   firstLoad?: boolean;
 }
@@ -46,6 +52,7 @@ const RENDER: Record<Step, (box: HTMLElement, ctx: StepContext) => void> = {
   choice: renderChoice,
   join: renderJoin,
   create: renderCreate,
+  return: renderReturn,
 };
 
 /** Aborted when the step on screen is left. */
@@ -82,7 +89,7 @@ ${view.notice ? `<div class="notice" role="alert"><p>${esc(view.notice)}</p></di
     RENDER[step](box, ctx);
     box.querySelector('.back')?.addEventListener('click', nav.goBack);
   };
-  const ctx: StepContext = { form, nav, signal, waiting: false, redraw: draw };
+  const ctx: StepContext = { form, nav, linkCode: view.linkCode, signal, waiting: false, redraw: draw };
   signal.addEventListener('abort', onLang(draw));
   // only the name step has the install button
   if (step === 'name') signal.addEventListener('abort', onInstallChange(draw));

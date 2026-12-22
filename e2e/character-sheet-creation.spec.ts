@@ -31,7 +31,7 @@ test('where the character was not found: the button, not a sheet; narrators see 
   const narrator = await (await browser.newContext()).newPage();
   const code = await createRoom(narrator, 'Rui');
   const phone = await (await browser.newContext()).newPage();
-  await joinWithId(phone, code, WRONG_ID, 'Ana');
+  await joinWithId(phone, code, WRONG_ID);
   await entered(phone);
 
   const create = phone.getByRole('button', { name: 'Create my character sheet' });
@@ -44,11 +44,12 @@ test('where the character was not found: the button, not a sheet; narrators see 
   await phone.locator('.modal').getByRole('button', { name: 'Close' }).click();
   await expect(narrator.getByText('No sheet yet')).toBeVisible();
 
+  // the return step asks no name, so the new character has the stand-in one
   await create.click();
-  await expect(phone.locator('input[data-k=name]')).toHaveValue('Ana');
+  await expect(phone.locator('input[data-k=name]')).toHaveValue('Player');
   await expect(create).toHaveCount(0);
   await expect(narrator.getByText('No sheet yet')).toHaveCount(0);
-  await expect(narrator.locator('input[data-k=name]')).toHaveValue('Ana');
+  await expect(narrator.locator('input[data-k=name]')).toHaveValue('Player');
 });
 
 test('the button and "No sheet yet" in Portuguese', async ({ browser }) => {
@@ -57,7 +58,7 @@ test('the button and "No sheet yet" in Portuguese', async ({ browser }) => {
   await narrator.getByRole('button', { name: 'Menu' }).click();
   await narrator.getByRole('button', { name: 'PT' }).click();
   const phone = await (await browser.newContext()).newPage();
-  await joinWithId(phone, code, WRONG_ID, 'Ana');
+  await joinWithId(phone, code, WRONG_ID);
   await entered(phone);
   await phone.getByRole('button', { name: 'Menu' }).click();
   await phone.getByRole('button', { name: 'PT' }).click();

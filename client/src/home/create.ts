@@ -1,16 +1,25 @@
 import { t } from '../i18n';
 import { findElement } from '../room/util';
 import { narratorKeys } from '../store';
-import { cleanName } from './form';
 import type { StepContext } from './index';
-import { bindRoleChoice, errorLine, nameLine, roleChoice, showError, stepHead } from './parts';
+import {
+  bindNameInput,
+  bindRoleChoice,
+  errorLine,
+  nameField,
+  roleChoice,
+  saveTypedName,
+  showError,
+  stepHead,
+  takeName,
+} from './parts';
 
 /** Create a room as narrator or player. It always uses the device's own User ID, never a typed one (ADR 02.07). */
 export function renderCreate(box: HTMLElement, ctx: StepContext) {
   const L = t();
   const { form, nav, signal } = ctx;
   box.innerHTML = `${stepHead(L.newRoom)}
-${nameLine(form)}
+${nameField(form)}
 ${roleChoice(form, L.createAs)}
 <button type="button" class="primary" id="create"${ctx.waiting ? ' disabled' : ''}>${L.createRoom}</button>
 ${errorLine()}`;
@@ -22,6 +31,8 @@ ${errorLine()}`;
     findElement(box, '#create', HTMLButtonElement).disabled = waiting;
   };
   const create = async () => {
+    const name = takeName(box, form);
+    if (!name) return;
     setWaiting(true);
     showError(box, '');
     const made = await requestRoom(signal);
@@ -34,9 +45,11 @@ ${errorLine()}`;
     }
     // the creator holds the narrator key even when joining as a player, so they can come back as narrator
     narratorKeys.save(made.code, made.gmKey);
-    nav.enter(made.code, form.role, cleanName(form.name));
+    nav.enter(made.code, form.role, name);
   };
-  findElement(box, '#create', HTMLButtonElement).addEventListener('click', () => void create());
+  const createButton = findElement(box, '#create', HTMLButtonElement);
+  createButton.addEventListener('click', () => void create());
+  bindNameInput(box, createButton, (name) => saveTypedName(form, name));
 }
 
 /** Asks the server for a new room; undefined when it could not make one. */

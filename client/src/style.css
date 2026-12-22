@@ -28,6 +28,7 @@ button {
 }
 .lang {
   display: flex;
+  flex: none;
 }
 .lang button {
   min-width: 42px;
@@ -97,6 +98,7 @@ html:has(body.home) {
   padding: 0;
   border: 0;
   white-space: normal;
+  overflow-wrap: anywhere;
   outline: 0;
   font: var(--text-title);
   text-transform: none;
@@ -116,9 +118,9 @@ html:has(body.home) {
 .back::before {
   content: '‹ ' / '';
 }
-.name-line {
-  margin: -6px 0 18px;
-  color: #555;
+/* join step of a room this device already plays in, in place of the name field */
+.playing {
+  margin: 0 0 16px;
   overflow-wrap: anywhere;
 }
 .choice {
@@ -174,34 +176,30 @@ html:has(body.home) {
 .fieldset input:focus {
   border-bottom-width: 3px;
 }
-/* join step: "I already have a User ID" under the room code */
-.uidbox {
-  margin: 0 0 12px;
-}
-.uidbox summary {
-  padding: 12px 0;
-  cursor: pointer;
-  font: var(--text-label);
-}
 /* the small code style fits a 36-character UUID on a 360 px phone */
-.uidfield {
-  margin: 4px 0 0;
-}
 #uid {
   font: var(--text-code-small);
 }
-.uid-hint {
-  margin: 4px 0 0;
+/* a hint belongs to the field right above it */
+.fieldset:has(+ .field-hint) {
+  margin-bottom: 0;
+}
+.field-hint {
+  margin: 4px 0 16px;
   color: #555;
   font: var(--text-small);
 }
-.uid-forget {
-  padding: 8px 0;
+.link {
+  display: block;
+  min-height: 44px;
+  padding: 0;
   border: 0;
   background: none;
+  color: #000;
+  text-align: left;
   text-decoration: underline;
   cursor: pointer;
-  font: var(--text-small);
+  font: var(--text-label);
 }
 #code {
   font: var(--text-code);
@@ -268,6 +266,16 @@ html:has(body.home) {
   opacity: 0.5;
   cursor: default;
 }
+.secondary {
+  display: block;
+  width: 100%;
+  height: 44px;
+  border: 1.5px solid #000;
+  background: #fff;
+  color: #000;
+  cursor: pointer;
+  font: var(--text-label);
+}
 .joinbtn {
   width: 100%;
   padding: 12px 22px;
@@ -279,9 +287,10 @@ html:has(body.home) {
   margin: 10px 0 0;
   font: var(--text-label);
 }
-/* on the name step the list follows the button */
-.primary + .recent {
-  margin-top: 28px;
+/* the returning screen: "Back to CODE" with its ✕, then the other rooms */
+.lastroom {
+  display: flex;
+  margin-bottom: 20px;
 }
 .recent {
   margin-bottom: 20px;
@@ -312,6 +321,7 @@ html:has(body.home) {
   font: inherit;
 }
 .recent .go b {
+  flex: none;
   font: var(--text-code);
   letter-spacing: var(--code-spacing);
 }
@@ -320,7 +330,9 @@ html:has(body.home) {
   overflow-wrap: anywhere;
   font: var(--text-small);
 }
-.recent .x {
+.recent .x,
+.lastroom .x {
+  flex: none;
   width: 44px;
   border: 0;
   background: none;
@@ -463,16 +475,6 @@ nav .dots button.who.off {
   margin: 0 auto 0.8rem;
   max-width: 20rem;
 }
-.p.nosheet .secondary {
-  display: block;
-  width: 100%;
-  height: 44px;
-  border: 1.5px solid #000;
-  background: #fff;
-  color: #000;
-  cursor: pointer;
-  font: var(--text-label);
-}
 .p.waiting .bigcode {
   color: #000;
   border: 2px solid #000;
@@ -503,6 +505,7 @@ nav .dots button.who.off {
   margin: 0 0 2px;
 }
 .pop b {
+  overflow-wrap: anywhere;
   font: var(--text-label);
 }
 .pop small {

@@ -1,8 +1,9 @@
 import { Connection } from '../net';
 import { t, setLang, onLang, rulePanels, ruleLabels, errorText, type Lang } from '../i18n';
 import type { HomeNotice } from '../home';
+import { cleanName } from '../home/form';
 import { langSwitch } from '../home/parts';
-import { rooms, narratorKeys, settings, userId, idChange, USER_ID_STORAGE_KEY } from '../store';
+import { rooms, narratorKeys, profile, settings, userId, idChange, USER_ID_STORAGE_KEY } from '../store';
 import { cancelDialog, confirmDialog } from '../dialog';
 import type { ClientMsg, ErrorCode, Member, Role, ServerMsg } from '../../../shared/protocol';
 import type { EnterOpts } from '../main';
@@ -229,6 +230,10 @@ export class Room {
       this.reopen(m.you.role, { expected: true, legacyKey: moved ? undefined : this.legacyKey });
       return false;
     }
+    // the return step may send a stand-in name, so a device without a name takes the one of the character it found.
+    // A character with the very name sent is one that this device made itself, with the stand-in name
+    const saved = profile.load();
+    if (!m.created && m.you.name !== this.name && !cleanName(saved.name)) profile.save({ ...saved, name: m.you.name });
     const previous = this.typedId !== undefined && userId.get() !== undefined;
     if (m.created && m.you.role === 'player' && (this.expected || this.typedId)) s.notFound = { previous };
     else if (s.me?.id !== m.you.id) s.notFound = undefined;

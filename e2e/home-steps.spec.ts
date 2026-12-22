@@ -10,7 +10,7 @@ import {
   oldStyleMember,
   openCreateStep,
   openJoinStep,
-  openUserId,
+  openReturnStep,
   userIdOf,
 } from './helpers.js';
 
@@ -19,11 +19,20 @@ const TITLES = {
   choice: 'What do you want to do?',
   join: 'Join a room',
   create: 'Create a room',
+  return: 'I play on another device',
 };
 type Step = keyof typeof TITLES;
 
 const title = (page: Page) => page.locator('.step-title');
 const expectStep = (page: Page, step: Step) => expect(title(page)).toHaveText(TITLES[step]);
+/** The join step of a room link: the code is in the title, not in a field. */
+const expectLinkStep = async (page: Page, code: string) => {
+  await expect(title(page)).toHaveText(`Join room ${code}`);
+  await expect(roomCode(page)).toHaveCount(0);
+};
+/** The name step of a device with Recent rooms. */
+const expectGreeting = (page: Page, name: string) => expect(title(page)).toHaveText(`Hello, ${name}`);
+const nameField = (page: Page) => page.getByLabel('Your name');
 const back = (page: Page) => page.getByRole('button', { name: 'Back', exact: true });
 const roomCode = (page: Page) => page.getByLabel('Room code');
 const role = (page: Page, name: 'Narrator' | 'Player') => page.getByRole('radio', { name: new RegExp(`^${name}`) });
@@ -70,16 +79,16 @@ test('walking the steps: each asks only what it needs', async ({ page }) => {
 
   await page.locator('.choice').first().click();
   await expectStep(page, 'join');
-  await expect(page.getByText('Your name: Ana')).toBeVisible();
+  await expect(nameField(page)).toHaveValue('Ana');
   await expect(page.getByRole('radio')).toHaveCount(0);
-  await expect(page.getByLabel('User ID')).toBeHidden();
+  await expect(page.getByLabel('User ID')).toHaveCount(0);
   await expect(page.getByText('Recent rooms')).toHaveCount(0);
   await expect(createButton(page)).toHaveCount(0);
 
   await back(page).click();
   await page.locator('.choice').last().click();
   await expectStep(page, 'create');
-  await expect(page.getByText('Your name: Ana')).toBeVisible();
+  await expect(nameField(page)).toHaveValue('Ana');
   await expect(page.getByRole('group', { name: 'Create as' }).getByRole('radio')).toHaveCount(2);
   await expect(page.locator('#code, #uid, .recent')).toHaveCount(0);
   await expect(role(page, 'Player')).toBeChecked();
@@ -125,9 +134,9 @@ test('the steps in Portuguese', async ({ page }) => {
   ]);
   await page.locator('.choice').first().click();
   await expect(title(page)).toHaveText('Entrar numa sala');
-  await expect(page.getByText('Seu nome: Ana')).toBeVisible();
+  await expect(page.getByLabel('Seu nome')).toHaveValue('Ana');
   await expect(page.getByLabel('Código da sala')).toBeVisible();
-  await expect(page.getByText('Já tenho um ID de usuário')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Já jogo em outro aparelho' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Voltar' }).click();
   await page.locator('.choice').last().click();
@@ -207,54 +216,22 @@ test('"Back" on a step opened directly; browser Back then does not return to it'
 test('each step has its own address, kept by a reload', async ({ page }) => {
   await knowName(page);
   const origin = new URL(page.url()).origin;
-  const addresses: [string, Step][] = [
-    ['/', 'name'],
-    ['/start', 'choice'],
-    ['/join', 'join'],
-    ['/new', 'create'],
-    ['/r/ABCD2345', 'join'],
-    ['/unknown', 'name'],
-    ['//unknown', 'name'],
+  const addresses: [string, string][] = [
+    ['/', TITLES.name],
+    ['/start', TITLES.choice],
+    ['/join', TITLES.join],
+    ['/new', TITLES.create],
+    ['/return', TITLES.return],
+    ['/r/ABCD2345', 'Join room ABCD2345'],
+    ['/unknown', TITLES.name],
+    ['//unknown', TITLES.name],
   ];
-  for (const [address, step] of addresses) {
+  for (const [address, text] of addresses) {
     await page.goto(origin + address);
-    await expectStep(page, step);
+    await expect(title(page)).toHaveText(text);
     await page.reload();
-    await expectStep(page, step);
+    await expect(title(page)).toHaveText(text);
   }
-});
-
-test('without a saved name every address asks the name first', async ({ browser }) => {
-  const addresses: [string, Step][] = [
-    ['/start', 'choice'],
-    ['/join', 'join'],
-    ['/new', 'create'],
-    ['/r/ABCD2345', 'join'],
-  ];
-  for (const [address, step] of addresses) {
-    const page = await newPage(browser);
-    await page.goto(address);
-    await expectStep(page, 'name');
-    await continueWithName(page, 'Ana');
-    await expectStep(page, step);
-    await expect(page).toHaveURL(address);
-  }
-});
-
-test('browser Back after a link that asked my name shows it again; "Back" goes to the choice', async ({ page }) => {
-  await page.goto('/r/ABCD2345');
-  await continueWithName(page, 'Anna');
-  await expect(roomCode(page)).toHaveValue('ABCD2345');
-  await page.goBack();
-  await expectStep(page, 'name');
-  await expect(page.getByLabel('Your name')).toHaveValue('Anna');
-  await continueWithName(page, 'Ana');
-  await expectStep(page, 'join');
-  await expect(roomCode(page)).toHaveValue('ABCD2345');
-  await back(page).click();
-  await expectStep(page, 'choice');
-  await page.goBack();
-  await expect(page).toHaveURL('about:blank');
 });
 
 test('what I typed is kept between steps and languages, stays out of the address, and a reload forgets it', async ({
@@ -267,7 +244,7 @@ test('what I typed is kept between steps and languages, stays out of the address
   const typedId = '0b1c2d3e-4f50-4617-8899-aabbccddeeff';
   const uid = page.getByLabel('User ID');
   const expectNothingLeaked = async () => {
-    expect(new URL(page.url()).pathname).toMatch(/^\/(start|join|new)?$/);
+    expect(new URL(page.url()).pathname).toMatch(/^\/(start|join|new|return)?$/);
     expect(Object.keys(await page.evaluate(() => history.state as object))).toEqual(['n']);
   };
   const expectKept = async () => {
@@ -277,23 +254,25 @@ test('what I typed is kept between steps and languages, stays out of the address
   };
 
   await openJoinStep(page);
-  await openUserId(page);
+  await nameField(page).fill('Bia');
   await roomCode(page).fill('wxyz6789');
-  await uid.fill(typedId);
   await expectNothingLeaked();
+  await (await openReturnStep(page)).fill(typedId);
+  await expectKept();
+  await expectNothingLeaked();
+  await back(page).click();
+  await expectStep(page, 'join');
+  await expect(roomCode(page)).toHaveValue('WXYZ6789');
+  await expect(nameField(page)).toHaveValue('Bia');
   await back(page).click();
   await expectStep(page, 'choice');
   await expectNothingLeaked();
-  await back(page).click();
-  await expectStep(page, 'name');
-  await expectNothingLeaked();
-  await continueWithName(page, 'Bia');
   await page.getByRole('button', { name: 'Join a room' }).click();
+  await openReturnStep(page);
   await expectKept();
-  await expect(page.getByText('Your name: Bia')).toBeVisible();
 
   await page.getByRole('button', { name: 'PT' }).click();
-  await expect(title(page)).toHaveText('Entrar numa sala');
+  await expect(title(page)).toHaveText('Já jogo em outro aparelho');
   await expect(page.getByLabel('Código da sala')).toHaveValue('WXYZ6789');
   await expect(page.getByLabel('ID do usuário')).toHaveValue(typedId);
   await page.getByRole('button', { name: 'EN', exact: true }).click();
@@ -301,9 +280,9 @@ test('what I typed is kept between steps and languages, stays out of the address
 
   await page.reload();
   await expect(roomCode(page)).toHaveValue('');
-  await expect(uid).toBeHidden();
   await expect(uid).toHaveValue(ownId);
-  await expect(page.getByText('Your name: Bia')).toBeVisible();
+  await page.goto('/join');
+  await expect(nameField(page)).toHaveValue('Bia');
 });
 
 test('the steps work when the browser stores nothing', async ({ browser, page }) => {
@@ -316,29 +295,31 @@ test('the steps work when the browser stores nothing', async ({ browser, page })
     });
   });
   await openJoinStep(page, 'Ana');
-  await expect(page.getByText('Your name: Ana')).toBeVisible();
+  await expect(nameField(page)).toHaveValue('Ana');
   await roomCode(page).fill(code);
   await joinButton(page).click();
   await entered(page);
   await leaveRoom(page);
   await expectStep(page, 'join');
-  await expect(page.getByText('Your name: Ana')).toBeVisible();
+  await expect(nameField(page)).toHaveValue('Ana');
 });
 
 // ---------- links ----------
 
-test('a room link fills the join step but does not enter; so does a reload in the room', async ({ browser, page }) => {
+test('a room link opens the join step of that room but does not enter; so does a reload in the room', async ({
+  browser,
+  page,
+}) => {
   const { code } = await otherRoom(browser);
   await knowName(page);
   await page.goto(`/r/${code}`);
-  await expect(roomCode(page)).toHaveValue(code);
+  await expectLinkStep(page, code);
   await page.reload();
-  await expect(roomCode(page)).toHaveValue(code);
+  await expectLinkStep(page, code);
   await joinButton(page).click();
   await entered(page);
   await page.reload();
-  await expectStep(page, 'join');
-  await expect(roomCode(page)).toHaveValue(code);
+  await expectLinkStep(page, code);
 });
 
 for (const known of [true, false])
@@ -346,12 +327,8 @@ for (const known of [true, false])
     const { code, gmKey } = await otherRoom(browser);
     if (known) await knowName(page, 'Caio');
     await page.goto(`/r/${code}#gm=${gmKey}`);
-    if (!known) {
-      await expectStep(page, 'name');
-      expect(page.url()).not.toContain(gmKey);
-      await continueWithName(page, 'Caio');
-    }
-    await expect(roomCode(page)).toHaveValue(code);
+    await expectLinkStep(page, code);
+    if (!known) await nameField(page).fill('Caio');
     await expect(page).toHaveURL(`/r/${code}`);
     await joinButton(page).click();
     await entered(page);
@@ -374,20 +351,19 @@ for (const inRoom of [false, true])
     for (const link of [`gm=${gmKey}`, `k=${oldKey}`]) {
       // only the part after # is new, so the page does not load again
       await page.goto(`/r/${code}#${link}`);
-      await expectStep(page, 'join');
-      await expect(page).toHaveURL(`/r/${code}`);
-      await expect(roomCode(page)).toHaveValue(code);
-      const uid = page.getByLabel('User ID');
       if (link.startsWith('gm')) {
-        await expect(uid).toBeHidden();
+        await expectLinkStep(page, code);
+        await expect(page).toHaveURL(`/r/${code}`);
         if (!inRoom) continue;
         // still the same player: the role this User ID has in the room wins
         await joinButton(page).click();
         await entered(page);
         await expect(page.locator('.av.me')).toHaveAttribute('aria-label', 'Ana (Player, online)');
       } else {
-        await expect(uid).toBeVisible();
-        await expect(uid).toHaveValue(oldKey);
+        await expectStep(page, 'return');
+        await expect(page).toHaveURL('/return');
+        await expect(roomCode(page)).toHaveValue(code);
+        await expect(page.getByLabel('User ID')).toHaveValue(oldKey);
       }
     }
     // no Back or Forward brings a key back to the address bar
@@ -397,9 +373,11 @@ for (const inRoom of [false, true])
       addEventListener('popstate', () => seen.push(location.hash), { capture: true });
     });
     await page.goBack();
+    await expectLinkStep(page, code);
+    await page.goBack();
     await expectStep(page, 'choice');
     await page.goForward();
-    await expectStep(page, 'join');
+    await expectLinkStep(page, code);
     const seen = await page.evaluate(() => (window as unknown as { seen?: string[] }).seen ?? []);
     expect(seen.join('')).toBe('');
     expect(new URL(page.url()).hash).toBe('');
@@ -425,11 +403,11 @@ test('browser Back in a room entered with "Join" or from Recent rooms: join step
   // Forward does not enter the room by itself
   await page.goForward();
   await expect(page).toHaveURL(`/r/${code}`);
-  await expect(roomCode(page)).toHaveValue(code);
+  await expectLinkStep(page, code);
   await page.goBack();
   await expectStep(page, 'choice');
   await page.goBack();
-  await expectStep(page, 'name');
+  await expectGreeting(page, 'Ana');
 });
 
 test('browser Back in a room I just created', async ({ page }) => {
@@ -453,24 +431,25 @@ test('browser Back in a room I just created', async ({ page }) => {
 
 test('browser Back in a room that opened in the role my User ID has there', async ({ browser, page }) => {
   const { narrator, code } = await otherRoom(browser);
-  await joinWithId(page, code, await userIdOf(narrator), 'Ana');
+  await page.goto('/');
+  await (await openReturnStep(page)).fill(await userIdOf(narrator));
+  await roomCode(page).fill(code);
+  await joinButton(page).click();
   await expect(page.locator('.av.me.gm')).toBeVisible();
-  // name, choice, join, room: opening it again in the other role added no entry
-  expect(await page.evaluate(() => history.state as unknown)).toEqual({ n: 3 });
+  // name, join (in place of the return step), room: opening it again in the other role added no entry
+  expect(await page.evaluate(() => history.state as unknown)).toEqual({ n: 2 });
   await page.goBack();
   await expectStep(page, 'join');
   await page.goBack();
-  await expectStep(page, 'choice');
+  await expectGreeting(page, 'Rui');
 });
 
 test('after "Leave room" or a reload in the room, one Back shows the choice step', async ({ browser, page }) => {
   const { code } = await otherRoom(browser);
   await joinAsPlayer(page, code, 'Ana');
-  const id = await userIdOf(page);
   await leaveRoom(page);
   await expectStep(page, 'join');
   await expect(roomCode(page)).toHaveValue('');
-  await expect(page.getByLabel('User ID')).toHaveValue(id);
   await expect(page.locator('.recent .go')).toContainText(code);
   await expect(page.locator('.notice')).toHaveCount(0);
   await page.goBack();
@@ -480,7 +459,7 @@ test('after "Leave room" or a reload in the room, one Back shows the choice step
   await page.locator('.recent .go').click();
   await entered(page);
   await page.reload();
-  await expectStep(page, 'join');
+  await expectLinkStep(page, code);
   await back(page).click();
   await expectStep(page, 'choice');
   await expect(page).toHaveURL('/start');
@@ -493,21 +472,6 @@ test('browser Back leaves the app when the room link was the first page', async 
   await page.goto(`/r/${code}`);
   await joinButton(page).click();
   await entered(page);
-  await page.goBack();
-  await expect(page).toHaveURL('about:blank');
-});
-
-test('on a new device, Back from the room of a link shows the join step, then leaves the app', async ({
-  browser,
-  page,
-}) => {
-  const { code } = await otherRoom(browser);
-  await page.goto(`/r/${code}`);
-  await continueWithName(page, 'Ana');
-  await joinButton(page).click();
-  await entered(page);
-  await page.goBack();
-  await expectStep(page, 'join');
   await page.goBack();
   await expect(page).toHaveURL('about:blank');
 });
@@ -575,7 +539,7 @@ test('an untouched User ID field follows a change made in another tab', async ({
   const oldId = await userIdOf(room);
   const home = await phone.newPage();
   await openJoinStep(home);
-  await expect(home.getByLabel('User ID')).toHaveValue(oldId);
+  await expect(await openReturnStep(home)).toHaveValue(oldId);
 
   await room.getByRole('button', { name: 'Menu' }).click();
   await room.getByRole('button', { name: 'Change my User ID' }).click();
@@ -585,8 +549,7 @@ test('an untouched User ID field follows a change made in another tab', async ({
   expect(newId).not.toBe(oldId);
 
   await back(home).click();
-  await home.getByRole('button', { name: 'Join a room' }).click();
-  await expect(home.getByLabel('User ID')).toHaveValue(newId);
+  await expect(await openReturnStep(home)).toHaveValue(newId);
   await roomCode(home).fill(code);
   await joinButton(home).click();
   await entered(home);
@@ -673,11 +636,11 @@ test('an open question closes without an answer when I go back', async ({ browse
   await expectStep(page, 'join');
   await expect(question).toHaveCount(0);
 
-  await openUserId(page);
+  await openReturnStep(page);
   await page.getByRole('button', { name: 'Forget this User ID' }).click();
   await expect(question).toBeVisible();
   await page.goBack();
-  await expectStep(page, 'choice');
+  await expectStep(page, 'join');
   await expect(question).toHaveCount(0);
   expect(await userIdOf(page)).toBe(id);
 });
@@ -712,13 +675,17 @@ test('the round buttons are on the name step only', async ({ page }) => {
   }
 });
 
-test('Enter in the room code and in the User ID field joins', async ({ browser, page }) => {
+test('Enter in the fields of the join and return steps joins', async ({ browser, page }) => {
   const { code } = await otherRoom(browser);
   await knowName(page);
-  for (const field of ['Room code', 'User ID']) {
-    await page.goto('about:blank');
-    await page.goto(`/r/${code}`);
-    await openUserId(page);
+  for (const [address, field] of [
+    ['/join', 'Your name'],
+    ['/join', 'Room code'],
+    ['/return', 'Room code'],
+    ['/return', 'User ID'],
+  ] as const) {
+    await page.goto(address);
+    await roomCode(page).fill(code);
     await page.getByLabel(field).press('Enter');
     await entered(page);
   }
@@ -740,7 +707,7 @@ test('a step change moves the focus to the title; nothing has it when the app op
   await page.goBack();
   await expectStep(page, 'name');
   await expect(title(page)).toBeFocused();
-  for (const address of ['/start', '/join', '/new']) {
+  for (const address of ['/start', '/join', '/new', '/return']) {
     await page.goto(address);
     await expect(title(page)).toBeVisible();
     expect(await nothingFocused()).toBe(true);
@@ -765,7 +732,7 @@ test('the steps fit a 360 x 640 phone in both languages', async ({ browser }) =>
   for (const lang of ['PT', 'EN']) {
     await page.goto('/');
     await page.getByRole('button', { name: lang }).click();
-    for (const address of ['/', '/start', '/join', '/new']) {
+    for (const address of ['/', '/start', '/join', '/new', '/return']) {
       await page.goto(address);
       const size = await page.evaluate(() => {
         const { scrollWidth, scrollHeight } = document.documentElement;

@@ -136,10 +136,11 @@ test('changing my User ID: the warning, the new ID, other tabs follow, other dev
   await closeKeyScreen(first);
   expect(await userIdOf(first)).toBe(newId);
 
-  // the other device goes to the join step with the notice and an empty field
+  // the other device goes to the join step with the notice, and no longer has a User ID
   await expect(
     tablet.getByText('Your User ID was changed on another device. Type the new one to continue.'),
   ).toBeVisible();
+  await tablet.goto('/return');
   await expect(tablet.getByLabel('User ID')).toHaveValue('');
 
   // the other tabs of this device come back by themselves with the new ID: "My User ID" shows only in a tab that

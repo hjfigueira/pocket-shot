@@ -4,17 +4,19 @@ Feature: Home screen in steps
   So that I see only what I need to join or create a room
 
   The steps are: the name step (your name), the choice step ("What do you want to do?"), and then the join step
-  ("Join a room") or the create step ("Create a room").
+  ("Join a room") or the create step ("Create a room"). The return step ("I play on another device") opens from the
+  name step or the join step.
+  "First access and return" describes what a new and a returning player see on these steps, and room links.
   Every step has the app name and the PT/EN switch on top. Every step but the name step has "Back".
   A name is always required. Name, role, room code and typed User ID are kept while moving between steps; a reload
   keeps only the name, the role and this device's own User ID.
-  The name step lists Recent rooms when this device has them; a tap enters that room.
+  With Recent rooms, the name step greets me and offers my last room instead of asking the name.
   The join step has no role choice. It asks for the role this device had last in that room; without one, for narrator
   when this device holds a narrator key of the room (from a narrator link), else for player. The role a User ID
   already has in the room always wins.
   "This device knows my name" means that a name was saved here before.
   "Back" in quotes is the button on the screen; browser Back is also the Android back gesture.
-  The "User ID" field is described in "User ID field on the home screen", the round buttons in "Install and app QR
+  The "User ID" field is described in "User ID field on the return step", the round buttons in "Install and app QR
   buttons on the home page".
   All texts exist in Portuguese and English.
 
@@ -28,11 +30,6 @@ Feature: Home screen in steps
     When I open the app
     Then I see the empty "Your name" field and the button "Continue"
     And I do not see a role, a room code, a User ID, "Join" or "Create room"
-
-  Scenario: The app always opens on the name step, with my name filled in
-    Given this device knows my name "Ana" and has Recent rooms
-    When I open the app
-    Then I see the name step with "Ana" in the "Your name" field
 
   Scenario Outline: A name is needed to continue
     Given I am on the name step
@@ -55,14 +52,14 @@ Feature: Home screen in steps
   Scenario: The join step asks only what joining needs
     Given I am on the choice step as "Ana"
     When I press "Join a room"
-    Then I see the title "Join a room" and the text "Your name: Ana"
-    And I see "Room code", "I already have a User ID" and "Join", in this order
+    Then I see the title "Join a room"
+    And I see "Your name" with "Ana", "Room code", "Join" and "I play on another device", in this order
     And I do not see "I am the", a User ID field or "Create room"
 
   Scenario: The create step asks only what creating needs
     Given I am on the choice step as "Bia"
     When I press "Create a room"
-    Then I see the title "Create a room" and the text "Your name: Bia"
+    Then I see the title "Create a room" and "Your name" with "Bia"
     And I see "Create as" with "Narrator" and "Player", and the button "Create room"
     And I do not see a room code, a User ID or Recent rooms
 
@@ -89,23 +86,10 @@ Feature: Home screen in steps
 
   # Recent rooms
 
-  Scenario: Recent rooms are on the first screen
-    Given this device knows my name "Ana" and plays "Ana" in room "ABCD2345"
-    When I open the app
-    Then I see the name step with "Recent rooms" listing "ABCD2345", "Ana" and "player"
-    And tapping "ABCD2345" enters room "ABCD2345" as player "Ana"
-    And browser Back then shows the join step, and once more the name step
-
   Scenario: No Recent rooms on the first screen of a device that has not joined any
     Given this device has never joined a room
     When I open the app
     Then I do not see "Recent rooms"
-
-  Scenario: Recent rooms in Portuguese
-    Given the app language is Portuguese
-    And this device plays "Ana" in room "ABCD2345"
-    When I open the app
-    Then I see "Salas recentes" on the name step
 
   Scenario: Recent rooms are at the top of the join step
     Given this device plays "Ana" in room "ABCD2345"
@@ -125,7 +109,7 @@ Feature: Home screen in steps
     Then I am in room "ABCD2345" as player "Ana"
 
   Scenario: Removing a room from Recent rooms
-    Given Recent rooms shows room "ABCD2345" on the name step or the join step
+    Given Recent rooms shows room "ABCD2345" on the join step
     When I press ✕ next to it
     Then "ABCD2345" is no longer in Recent rooms
     And I am still on the same step
@@ -145,6 +129,8 @@ Feature: Home screen in steps
       | create | browser Back | choice |
       | choice | "Back"       | name   |
       | choice | browser Back | name   |
+      | return | "Back"       | join   |
+      | return | browser Back | join   |
 
   Scenario: Browser Back on the first page leaves the app
     Given the app opened on the name step
@@ -169,46 +155,25 @@ Feature: Home screen in steps
       | /start      | choice |
       | /join       | join   |
       | /new        | create |
+      | /return     | return |
       | /r/ABCD2345 | join   |
       | /unknown    | name   |
 
-  Scenario Outline: Without a saved name every address asks the name first
-    Given a phone that has never opened the app
-    When I open the address "<address>"
-    Then I see the name step
-    When I type the name "Ana" and press "Continue"
-    Then I see the <step> step
-
-    Examples:
-      | address     | step   |
-      | /start      | choice |
-      | /join       | join   |
-      | /new        | create |
-      | /r/ABCD2345 | join   |
-
-  Scenario: Browser Back after a link that asked my name
-    Given a phone that has never opened the app
-    And I opened the room link of "ABCD2345", typed the name "Anna" and pressed "Continue"
-    When I press browser Back
-    Then I see the name step with "Anna" in the "Your name" field
-    And "Continue" opens the join step with room code "ABCD2345" again
-
   Scenario: What I typed is kept between steps
-    Given on the join step I typed a room code and a User ID
-    When I go back to the name step, change my name to "Bia" and return to the join step
-    Then the room code and the User ID are as I left them
-    And I see "Your name: Bia"
+    Given I typed the name "Bia" and a room code on the join step, and a User ID on the return step
+    When I go back to the choice step and return to the join step and the return step
+    Then the name, the room code and the User ID are as I left them
 
   Scenario: Changing the language keeps the step and what I typed
-    Given I typed a room code and a User ID on the join step
+    Given I typed a room code and a User ID on the return step
     When I press "PT"
-    Then I see the join step in Portuguese with the same room code and User ID
+    Then I see the return step in Portuguese with the same room code and User ID
 
   Scenario: A reload forgets a typed room code and User ID
-    Given I typed a room code and another person's User ID at "/join"
+    Given I typed a room code and another person's User ID at "/return"
     When I reload the page
-    Then I see the join step with an empty room code
-    And the User ID field is closed and holds this device's User ID
+    Then I see the return step with an empty room code
+    And the User ID field holds this device's User ID
     And my name and role are kept
 
   Scenario: What I typed never shows in the address
@@ -219,33 +184,29 @@ Feature: Home screen in steps
   Scenario: The steps work when the browser stores nothing
     Given my browser blocks storage
     When I type the name "Ana", press "Continue" and open the join step
-    Then I see "Your name: Ana" and can join room "ABCD2345"
+    Then I see "Your name" with "Ana" and can join room "ABCD2345"
 
   # Links
 
-  Scenario: A room link opens the filled join step
+  Scenario: A room link does not enter the room by itself
     Given this device knows my name "Ana"
     When I open the room link of "ABCD2345"
-    Then I see the join step with room code "ABCD2345"
+    Then I see "Join room ABCD2345" with "Ana" in the "Your name" field
     And I am not in the room until I press "Join"
-    And after a reload the room code is still filled in
+    And after a reload I still see "Join room ABCD2345"
 
-  Scenario: A narrator link joins as narrator
-    Given this device knows my name "Caio"
+  Scenario Outline: A narrator link joins as narrator
+    Given <device>
     When I open a narrator link of room "ABCD2345"
-    Then I see the join step with room code "ABCD2345"
+    Then I see "Join room ABCD2345"
     And the address bar no longer contains the narrator key
-    When I press "Join"
+    When I press "Join" with the name "Caio"
     Then I am in room "ABCD2345" as narrator "Caio"
 
-  Scenario: A narrator link still works after asking my name
-    Given a phone that has never opened the app
-    When I open a narrator link of room "ABCD2345"
-    Then I see the name step and the address bar does not contain the narrator key
-    When I type the name "Caio" and press "Continue"
-    Then I see the join step with room code "ABCD2345"
-    When I press "Join"
-    Then I am in room "ABCD2345" as narrator "Caio"
+    Examples:
+      | device                                |
+      | this device knows my name "Caio"      |
+      | a phone that has never opened the app |
 
   Scenario Outline: A narrator link that no longer works lets me in as a player
     Given a narrator made a new narrator link of room "ABCD2345", so the one I have no longer works
@@ -263,23 +224,23 @@ Feature: Home screen in steps
   Scenario Outline: A link pasted into a tab that already shows that room's address
     Given this device knows my name and a tab shows <screen> of room "ABCD2345"
     When I paste <link> of room "ABCD2345" into the address bar of that tab
-    Then I see the join step with room code "ABCD2345" and <filled>
+    Then I see <step>
     And the address bar no longer contains the key
     And browser Back never brings the key back to the address bar
 
     Examples:
-      | screen                 | link                 | filled                                       |
-      | the filled join step   | a narrator link      | the User ID field still closed               |
-      | the filled join step   | an old recovery link | the link's key in the open User ID field     |
-      | the inside of the room | a narrator link      | the User ID field still closed               |
-      | the inside of the room | an old recovery link | the link's key in the open User ID field     |
+      | screen                 | link                 | step                                                     |
+      | the join step          | a narrator link      | "Join room ABCD2345"                                     |
+      | the join step          | an old recovery link | the return step with code "ABCD2345" and the link's key  |
+      | the inside of the room | a narrator link      | "Join room ABCD2345"                                     |
+      | the inside of the room | an old recovery link | the return step with code "ABCD2345" and the link's key  |
 
   # Coming back from a room
 
   Scenario: "Leave room" opens the join step
     Given I entered room "ABCD2345" from the join step
     When I choose "Leave room" in the menu
-    Then I see the join step with an empty room code, this device's User ID and "ABCD2345" in Recent rooms
+    Then I see the join step with an empty room code and "ABCD2345" in Recent rooms
     And I see no notice
     And pressing browser Back shows the choice step
 
@@ -287,14 +248,15 @@ Feature: Home screen in steps
     Given I entered a room <from>
     When I press browser Back
     Then I am no longer in the room and see the join step
-    And pressing browser Back again shows the choice step
+    And pressing browser Back again shows the <before> step
 
     Examples:
-      | from                                                 |
-      | with "Join"                                          |
-      | from Recent rooms on the join step                   |
-      | with "Create room"                                   |
-      | with the User ID of its narrator                     |
+      | from                                                         | before |
+      | with "Join"                                                  | choice |
+      | from Recent rooms on the join step                           | choice |
+      | with "Create room"                                           | choice |
+      | with "Back to ABCD2345" on the name step                     | name   |
+      | with the User ID of its narrator, from the name step         | name   |
 
   Scenario: Browser Back leaves the app when the room link was the first page
     Given I opened the room link of "ABCD2345" as the first page and pressed "Join"
@@ -319,7 +281,7 @@ Feature: Home screen in steps
   Scenario Outline: An address never enters a room by itself
     Given <situation>
     When I <action>
-    Then I see the join step with room code "ABCD2345"
+    Then I see "Join room ABCD2345"
     And I am not in the room until I press "Join"
 
     Examples:
@@ -377,15 +339,17 @@ Feature: Home screen in steps
     When I press Enter
     Then I see the choice step
 
-  Scenario Outline: Enter in the join step's fields joins
-    Given I am on the join step with room code "ABCD2345" and the User ID field open
+  Scenario Outline: Enter in a field joins
+    Given I am on the <step> step with every field filled in, for room "ABCD2345"
     When I press Enter in the "<field>" field
     Then I am in room "ABCD2345"
 
     Examples:
-      | field     |
-      | Room code |
-      | User ID   |
+      | step   | field     |
+      | join   | Your name |
+      | join   | Room code |
+      | return | Room code |
+      | return | User ID   |
 
   Scenario: A step change moves the focus to the new title
     When I go from one step to another
@@ -404,7 +368,7 @@ Feature: Home screen in steps
 
     Examples:
       | place                | question            |
-      | on the join step     | Forget this User ID |
+      | on the return step   | Forget this User ID |
       | in room "ABCD2345"   | Change my User ID   |
 
   Scenario: The app QR code closes when the step changes
@@ -414,10 +378,10 @@ Feature: Home screen in steps
 
   Scenario: The steps fit a small phone
     Given I use a phone 360 pixels wide and 640 pixels high
-    When I go through all four steps, in Portuguese and in English
+    When I go through all five steps, in Portuguese and in English
     Then no step scrolls sideways
     And the choice step fits without scrolling
-    And the name step fits without scrolling when it has no Recent rooms, and scrolls vertically when it does
+    And the name step fits without scrolling when there are no Recent rooms, and may scroll vertically when there are
     And every button that changes step is at least 44 pixels high
 
   Scenario Outline: The steps in Portuguese
@@ -427,9 +391,10 @@ Feature: Home screen in steps
 
     Examples:
       | step   | texts                                                                                              |
-      | name   | "Seu nome" and "Continuar"                                                                         |
+      | name   | "Seu nome", "Continuar" and "Já jogo em outro aparelho"                                            |
       | choice | "O que você quer fazer?" and "Voltar"                                                              |
       | choice | "Entrar numa sala" with "Com o código da sala, ou de volta a uma sala onde já jogou"               |
       | choice | "Criar uma sala" with "Comece um jogo novo e convide os outros"                                    |
-      | join   | "Entrar numa sala", "Seu nome: Ana", "Código da sala", "Já tenho um ID de usuário" and "Entrar"    |
-      | create | "Criar uma sala", "Seu nome: Ana", "Criar como", "Narrador", "Jogador" and "Criar sala"            |
+      | join   | "Entrar numa sala", "Seu nome", "Código da sala", "Entrar" and "Já jogo em outro aparelho"         |
+      | return | "Já jogo em outro aparelho", "ID do usuário", "Código da sala" and "Entrar"                        |
+      | create | "Criar uma sala", "Seu nome", "Criar como", "Narrador", "Jogador" and "Criar sala"            |

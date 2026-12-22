@@ -2,9 +2,9 @@ import './content/flyer.css';
 import './content/app-sheet.css';
 import './style.css';
 import dice from './content/dice.svg.html?raw';
-import { cleanPath, readAddress, roomPath, stepBefore, stepPath, type Address, type Step } from './address';
+import { cleanPath, readAddress, roomPath, stepBefore, stepPath, type Step } from './address';
 import { closeHome, dropAnswer, renderHome, type HomeNotice, type HomeView } from './home';
-import { cleanName, freshForm } from './home/form';
+import { freshForm } from './home/form';
 import { setupPwa } from './pwa';
 import { narratorKeys } from './store';
 import { openRoom, type Room } from './room';
@@ -12,7 +12,7 @@ import type { Role } from '../../shared/protocol';
 import { findElement } from './room/util';
 
 /**
- * How a room is entered (ADR 02.07): `typedId`, another person's User ID typed on the join step; `legacyKey`, an old
+ * How a room is entered (ADR 02.07): `typedId`, another person's User ID typed on the return step; `legacyKey`, an old
  * per-room key typed or from an old `#k=` link; `expected`, the device expects its own character there (Q15).
  */
 export interface EnterOpts {
@@ -37,22 +37,21 @@ let room: Room | undefined;
 let shown: Step | 'room' = 'name';
 /** The position of the history entry on screen. */
 let shownAt = 0;
-/** The position of the entry that asked the name before its own step, so Back to it shows the name step again. */
-let nameAskedAt: number | undefined;
-/** Where the on-screen "Back" is going, until the browser has gone back. */
-let wanted: Step | undefined;
+/**
+ * Where the on-screen "Back" is going, until the browser has gone back: a step, or 'opener', the step of the entry
+ * before, whichever it is.
+ */
+let wanted: Step | 'opener' | undefined;
 
 // ---------- history entries ----------
 const entryNumber = () => (history.state as { n?: number } | null)?.n;
 
 function writeEntry(path: string) {
-  if (nameAskedAt === shownAt) nameAskedAt = undefined;
   history.replaceState({ n: shownAt }, '', path);
 }
 
 function addEntry(path: string) {
   shownAt += 1;
-  if (nameAskedAt === shownAt) nameAskedAt = undefined;
   history.pushState({ n: shownAt }, '', path);
 }
 
@@ -68,13 +67,10 @@ function openAddress(position: number, firstLoad = false) {
   form = freshForm(form);
   form.code = address.code ?? '';
   // an old recovery link does not join by itself: "Join" moves that room to this device's User ID (ADR 01.08)
-  if (address.oldKey) {
-    form.uid = { value: address.oldKey, shown: address.oldKey, fromLink: true };
-    form.uidOpen = true;
-  }
+  if (address.oldKey) form.uid = { value: address.oldKey, shown: address.oldKey, fromLink: true };
   // with a saved narrator key, "Join" asks to be a narrator
   if (address.code && address.gmKey) narratorKeys.save(address.code, address.gmKey);
-  showStep(stepToShow(address), { firstLoad });
+  showStep(address.step, { firstLoad });
 }
 
 /** The browser moved to another entry (Back, Forward) or to a pasted link. */
@@ -97,46 +93,30 @@ function arrive() {
     }
   }
   const address = readAddress(location.pathname);
-  const here = stepToShow(address);
+  const here = address.step;
   // leaving a room, a reload in one or a pasted link leave two entries for one step: Back must not seem to do nothing
   const second = back && here === shown;
   if (second && (n > 0 || here === 'name')) {
     history.back();
     return;
   }
-  const step = wanted ?? (second ? stepBefore(here) : here);
+  const step = wanted && wanted !== 'opener' ? wanted : second ? stepBefore(here) : here;
   if (step !== here) writeEntry(stepPath(step));
-  if (!form.code) form.code = address.code ?? '';
+  if (address.code) form.code = address.code;
   showStep(step);
 }
 
 // ---------- steps ----------
-/** The step of an address, or the name step when the name is missing or was asked at this entry. */
-function stepToShow(address: Address): Step {
-  if (address.step !== 'name' && !cleanName(form.name)) nameAskedAt = shownAt;
-  return nameAskedAt === shownAt ? 'name' : address.step;
-}
-
 function showStep(step: Step, view?: HomeView) {
   wanted = undefined;
   shown = step;
-  renderHome(app, step, form, { goTo, continueFromName, goBack, enter: enterRoom }, view);
+  const { code: linkCode } = readAddress(location.pathname);
+  renderHome(app, step, form, { goTo, goBack, enter: enterRoom }, { ...view, linkCode });
 }
 
 function goTo(step: Step) {
   addEntry(stepPath(step));
   showStep(step);
-}
-
-/** After the name: the step this address stands for, or the choice step from the name step's own address. */
-function continueFromName() {
-  const address = readAddress(location.pathname);
-  if (address.step === 'name') {
-    goTo('choice');
-    return;
-  }
-  addEntry(cleanPath(address));
-  showStep(address.step);
 }
 
 /** The on-screen "Back". */
@@ -149,7 +129,7 @@ function goBack() {
     showStep(before);
     return;
   }
-  wanted = before;
+  wanted = shown === 'return' ? 'opener' : before;
   history.back(); // arrive() shows the step
 }
 

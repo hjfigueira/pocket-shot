@@ -1,7 +1,6 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import {
   closeKeyScreen,
-  continueWithName,
   createRoom,
   entered,
   joinAsPlayer,
@@ -23,7 +22,7 @@ test('a new device types the User ID once; further rooms need only their code; n
   const id = await userIdOf(phone);
 
   const newPhone = await (await browser.newContext()).newPage();
-  await joinWithId(newPhone, one, id, 'Aninha');
+  await joinWithId(newPhone, one, id);
   await expect(newPhone.locator('.avatars .av.me')).toBeVisible();
   await expect(newPhone.locator('.keyscreen')).toHaveCount(0);
   await expect(nameOnSheet(newPhone)).toHaveValue('Ana');
@@ -31,7 +30,6 @@ test('a new device types the User ID once; further rooms need only their code; n
 
   await openJoinStep(newPhone);
   await expect(newPhone.locator('.recent li')).toHaveCount(1);
-  await expect(newPhone.getByLabel('User ID')).toHaveValue(id);
   await newPhone.getByLabel('Room code').fill(two);
   await joinButton(newPhone).click();
   await entered(newPhone);
@@ -65,7 +63,7 @@ test('a wrong User ID does not replace the device ID; "Use my previous ID" goes 
   await phone.getByRole('button', { name: 'Use my previous ID' }).click();
   await expect(nameOnSheet(phone)).toHaveValue('Bruno');
   await expect(phone.getByText('Your character in this room was not found.')).toHaveCount(0);
-  await openJoinStep(phone);
+  await phone.goto('/return');
   await expect(phone.getByLabel('User ID')).toHaveValue(brunoId);
 });
 
@@ -76,12 +74,9 @@ test('a wrong User ID on a device that has none yet: the notice without "Use my 
   const page = await (await browser.newContext()).newPage();
   await page.goto('/');
   await page.getByRole('button', { name: 'PT' }).click();
-  await page.getByLabel('Seu nome').fill('Ana');
-  await page.getByRole('button', { name: 'Continuar' }).click();
-  await page.getByRole('button', { name: 'Entrar numa sala' }).click();
-  await page.getByLabel('Código da sala').fill(code);
-  await page.getByText('Já tenho um ID de usuário').click();
+  await page.getByRole('button', { name: 'Já jogo em outro aparelho' }).click();
   await page.getByLabel('ID do usuário').fill('0b1c2d3e-4f50-4617-8899-aabbccddeeff');
+  await page.getByLabel('Código da sala').fill(code);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('Seu personagem nesta sala não foi encontrado.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Criar minha ficha' })).toBeVisible();
@@ -133,8 +128,9 @@ test('saved per-room keys move one room at a time; the move text shows once', as
   const keyTwo = await oldStyleMember(page, two, 'Ana');
   await seedOldEntry(page, one, keyOne, 'Ana');
   await seedOldEntry(page, two, keyTwo, 'Ana');
-  await openJoinStep(page);
+  await page.goto('/return');
   await expect(page.getByLabel('User ID')).toHaveValue('');
+  await openJoinStep(page);
 
   await page.locator(`.recent .go[data-code="${one}"]`).click();
   const screen = page.locator('.keyscreen');
@@ -166,20 +162,15 @@ test('saved per-room keys move one room at a time; the move text shows once', as
   await expect(other.getByText('Your character in this room was not found.')).toBeVisible();
 });
 
-test('an old recovery link asks the name, then fills the join step, and Join moves that room to the device ID', async ({
-  browser,
-}) => {
+test('an old recovery link fills the return step, and Join moves that room to the device ID', async ({ browser }) => {
   const code = await createRoom(await (await browser.newContext()).newPage(), 'Rui');
   const scanner = await (await browser.newContext()).newPage();
   await scanner.goto('/');
   const key = await oldStyleMember(scanner, code, 'Ana');
 
   await scanner.goto(`/r/${code}#k=${key}`);
-  await expect(scanner.getByLabel('Your name')).toBeVisible();
-  expect(scanner.url()).not.toContain(key);
-  await continueWithName(scanner);
+  await expect(scanner).toHaveURL('/return');
   await expect(scanner.getByLabel('Room code')).toHaveValue(code);
-  await expect(scanner.getByLabel('User ID')).toBeVisible();
   await expect(scanner.getByLabel('User ID')).toHaveValue(key);
   expect(new URL(scanner.url()).hash).toBe('');
   await expect(scanner.locator('.keyscreen')).toBeHidden();
@@ -191,7 +182,6 @@ test('an old recovery link asks the name, then fills the join step, and Join mov
 
   const again = await (await browser.newContext()).newPage();
   await again.goto(`/r/${code}#k=${key}`);
-  await continueWithName(again);
   await joinButton(again).click();
   await expect(again.getByText('This key is no longer valid.')).toBeVisible();
   await expect(again.getByRole('button', { name: 'Join as a new character' })).toHaveCount(0);
