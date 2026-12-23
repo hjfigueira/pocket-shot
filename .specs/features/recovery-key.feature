@@ -7,7 +7,8 @@ Feature: My User ID: see it, copy it, change it
   where it has a character. Only its owner can change it; narrators never see, make or replace anyone's ID.
   A User ID is secret even though it is called "ID": it is never shown as a QR code, printed, shared or put in an address.
   New User IDs look like "3f2a9c1e-7b4d-4e8a-9f0c-2d6b1a5e8c47".
-  The "Your User ID" screen ("Seu ID do usuário") shows the ID as text with the line
+  The "Your User ID" screen ("Seu ID do usuário") is a popup: over the room from the menu, where a tap outside closes
+  it; over an empty page on the way into a room, where only its button or Escape does. It shows the ID as text with the line
   "This ID opens all your rooms. Don't share it. Write it down to use on another device."
   ("Este ID abre todas as suas salas. Não compartilhe. Anote para usar em outro aparelho.")
   It shows no room code, character name or date. Its only buttons are "Copy" and "Close".

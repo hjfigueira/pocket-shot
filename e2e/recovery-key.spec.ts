@@ -76,6 +76,26 @@ test('a new device that joins as a player sees its User ID once, in Portuguese t
   await expect(page.getByRole('button', { name: 'Trocar meu ID do usuário' })).toBeVisible();
 });
 
+test('the User ID popup: a tap outside closes it from the menu, but not on the way into a room', async ({
+  browser,
+}) => {
+  const page = await (await browser.newContext({ viewport: { width: 360, height: 640 } })).newPage();
+  await openCreateBox(page, 'Rui');
+  await createButton(page).click();
+  const popup = page.locator('.keyscreen');
+  await expect(popup).toBeVisible();
+  await popup.click({ position: { x: 5, y: 5 } });
+  await expect(popup).toBeVisible();
+  await closeKeyScreen(page);
+
+  await openMenu(page);
+  await page.getByRole('button', { name: 'My User ID', exact: true }).click();
+  await popup.locator('.ks-id').click();
+  await expect(popup).toBeVisible();
+  await popup.click({ position: { x: 5, y: 5 } });
+  await expect(popup).toHaveCount(0);
+});
+
 test('every member has "My User ID" and "Change my User ID"; both show the same ID in every room', async ({
   browser,
 }) => {

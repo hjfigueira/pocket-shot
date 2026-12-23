@@ -12,13 +12,14 @@ export interface KeyScreenOptions {
 }
 
 /**
- * The full-screen "Your User ID": the ID as text and a warning, with Copy and Close (ADR 03.06). No room code, name
+ * The "Your User ID" popup: the ID as text and a warning, with Copy and Close (ADR 03.06). No room code, name
  * or date: the ID is the same in every room. Returns a function that closes it.
  */
 export function openKeyScreen(o: KeyScreenOptions): () => void {
   const L = t();
   const el = document.createElement('div');
-  el.className = 'keyscreen';
+  // on the way in, the room stays out of sight until the ID was seen
+  el.className = o.entering ? 'keyscreen entering-room' : 'keyscreen';
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-labelledby', 'ks-title');
@@ -40,7 +41,7 @@ ${o.moved ? `<p class="ks-small">${esc(L.idMoved)}</p>` : ''}
       getSelection()?.selectAllChildren(idText);
       return;
     }
-    // the room toast is hidden behind this screen, so the confirmation is shown here
+    // the room toast is behind this popup, so the confirmation is shown here
     status.textContent = L.idCopied;
     clearTimeout(statusTimer);
     statusTimer = window.setTimeout(() => (status.textContent = ''), 3500);
@@ -58,6 +59,12 @@ ${o.moved ? `<p class="ks-small">${esc(L.idMoved)}</p>` : ''}
   findElement(el, '[data-a=copy]', HTMLButtonElement).addEventListener('click', () => void copy());
   const closeButton = findElement(el, '[data-a=close]', HTMLButtonElement);
   closeButton.addEventListener('click', close);
+  // on the way in, a stray tap must not dismiss an ID that was not saved yet
+  if (!o.entering) {
+    el.addEventListener('click', (e) => {
+      if (e.target === el) close();
+    });
+  }
   addEventListener('keydown', onKey);
   document.body.append(el);
   closeButton.focus();
