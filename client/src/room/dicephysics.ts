@@ -44,6 +44,8 @@ const DEVICE_MOVING = 0.8;
 const PUSH_FORCE = 3;
 /** Part of the push that lifts the dice, so they tumble instead of sliding. */
 const PUSH_LIFT = 0.4;
+/** Seconds over which the device's acceleration is averaged, to find the part that always points the same way. */
+const STEADY_SECONDS = 0.25;
 /** Steps one sensor reading lasts (0.1 s), so the dice are not pushed for ever if the readings stop. */
 const PUSH_STEPS = 6;
 
@@ -53,8 +55,8 @@ const STILL = 0.2;
 const NUDGE_STEPS = 15;
 /** Steps after the last push (2 s) when a leaning die is nudged even if it still trembles against a wall. */
 const TREMBLING_STEPS = 120;
-/** Still steps after which the roll is read (3 s). */
-const SETTLED_STEPS = 180;
+/** Still steps after which the roll is read (1 s). */
+const SETTLED_STEPS = 60;
 
 /** Where the dice wait for the throw: far enough apart to turn freely, and inside every screen shape. */
 const START_PLACES = [
@@ -137,6 +139,11 @@ export class DicePhysics {
   /** The dice that are being thrown; the others keep their face. Empty before the first throw. */
   private thrown: RigidBody[] = [];
   private deviceAcceleration: Vector = { x: 0, y: 0, z: 0 };
+  /**
+   * The average of the acceleration. A hand moves the device in an arc around the wrist, which accelerates it towards
+   * the wrist all the time; felt in full, that would hold the dice at the far edge of the screen.
+   */
+  private steadyAcceleration: Vector = { x: 0, y: 0, z: 0 };
   private pushSteps = 0;
   /** Pulls the thrown dice to the side of the screen that the device holds lowest. */
   private gravity = LEVEL;
@@ -202,6 +209,7 @@ export class DicePhysics {
   step() {
     this.world.gravity = this.thrown.length > 0 ? this.gravity : LEVEL;
     const deviceMoves = this.pushSteps > 0;
+    this.averageAcceleration(deviceMoves ? this.deviceAcceleration : { x: 0, y: 0, z: 0 });
     if (deviceMoves) {
       this.pushDice();
       this.pushSteps--;
@@ -216,7 +224,7 @@ export class DicePhysics {
     if (this.stillSteps >= NUDGE_STEPS || this.untouchedSteps >= TREMBLING_STEPS) this.nudgeCrookedDice();
   }
 
-  /** The dice were thrown, and dice and device have been still for 3 seconds. */
+  /** The dice were thrown, and dice and device have been still for 1 second. */
   get settled() {
     return this.thrown.length > 0 && this.stillSteps >= SETTLED_STEPS;
   }
@@ -288,9 +296,16 @@ export class DicePhysics {
     }
   }
 
+  private averageAcceleration(now: Vector) {
+    const blend = (average: number, value: number) => average + ((value - average) * STEP) / STEADY_SECONDS;
+    const { x, y, z } = this.steadyAcceleration;
+    this.steadyAcceleration = { x: blend(x, now.x), y: blend(y, now.y), z: blend(z, now.z) };
+  }
+
   /** Loose dice lag behind a moving device, so they are pushed the other way; above the centre, which makes them roll. */
   private pushDice() {
-    const push = scale(this.deviceAcceleration, -PUSH_FORCE * STEP);
+    const { deviceAcceleration: now, steadyAcceleration: steady } = this;
+    const push = scale({ x: now.x - steady.x, y: now.y - steady.y, z: now.z - steady.z }, -PUSH_FORCE * STEP);
     push.y = Math.abs(push.y) + PUSH_LIFT * Math.hypot(push.x, push.z);
     for (const die of this.thrown) {
       const centre = die.translation();

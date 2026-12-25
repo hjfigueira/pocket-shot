@@ -1,7 +1,7 @@
 # Plan: 3D dice that follow the device
 
 **Goal.** The dice bounce off the edges of the screen and are always visible, roll while the device moves, and show the
-result after 3 seconds of stillness. Out of scope: other dice, sound.
+result after 1 second of stillness. Out of scope: other dice, sound.
 
 **Today.** Three.js and Rapier are in place. In 300 simulated throws per screen size, phones held upright hid part of a
 die in every throw. One shake starts one throw, whatever the device does next. The overlay closes 1.3 s after the dice
@@ -12,9 +12,9 @@ stop, and the server rolls other numbers than the dice show.
 1. The faces on screen are the roll; the server checks them and counts the hits (ADR 07.01). (default, to confirm)
 2. The walls are the edges of the view, so a die bounces where the screen ends. A lid keeps the dice in. (user)
 3. The camera looks straight down. Turning the device moves the walls and brings the dice back inside. (default)
-4. The device's movement pushes the dice for as long as it lasts. Its angle tilts the table, up to 30 degrees so
+4. The device's movement pushes the dice for as long as it lasts, without the steady pull of the hand's arc. Its angle tilts the table, up to 30 degrees so
    the dice can still lie flat: they roll to the low side. Before the throw the table is level. (user; limit: default)
-5. The result shows when dice and device have been still for 3 seconds; any movement restarts the count. (user)
+5. The result shows when dice and device have been still for 1 second; any movement restarts the count. (user)
 6. A die leaning on another or on a wall is nudged until it lies flat. (default)
 7. The result shows over the dice; a tap closes it. The room gets it at the same moment. (default)
 8. Each attribute has its own dice colour and the luck die a third, with a legend. An attribute at 0 has no dice. (default)

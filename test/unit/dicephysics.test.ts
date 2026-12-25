@@ -17,7 +17,7 @@ const SCREENS: [string, TableSize][] = [
   ['phone on its side', LANDSCAPE],
   ['tablet', tableSize(1024, 768)],
 ];
-const THREE_SECONDS = 3 / STEP;
+const ONE_SECOND = 1 / STEP;
 /** No throw takes this long (a minute), so a test that gets here has found dice that never settle. */
 const TOO_MANY_STEPS = 60 / STEP;
 
@@ -146,32 +146,61 @@ describe('the tilt of the device', () => {
     expect(furthest).toBeLessThanOrEqual(0);
   });
 
+  // Regression: swinging the phone always held the dice at the top edge, because the arc of the hand pulls the phone
+  // towards the wrist the whole time and the dice were pushed the other way.
+  it.each([
+    ['flat', 0, 0.5],
+    ['held at 45 degrees', 45, 0],
+  ])('a hand swinging the phone, %s, does not hold the dice at the top of the screen', (_, degrees, limit) => {
+    const wristToPhone = 0.25; // metres
+    const swingsPerSecond = 2.5;
+    const widestAngle = 0.55; // radians, about 30 degrees to each side
+    const pace = 2 * Math.PI * swingsPerSecond;
+    let sum = 0;
+    let count = 0;
+    for (let i = 0; i < 12; i++) {
+      const physics = newDice(PHONE);
+      physics.tiltDevice(down(0, 1, degrees));
+      physics.throwAll();
+      for (let time = 0; time < 5; time += STEP) {
+        const turning = widestAngle * pace * Math.cos(pace * time);
+        const sideways = -widestAngle * pace * pace * Math.sin(pace * time) * wristToPhone;
+        physics.moveDevice({ x: sideways, y: 0, z: turning * turning * wristToPhone });
+        physics.step();
+        if (time < 1) continue;
+        physics.dice.forEach((die) => (sum -= die.translation().z / PHONE.halfHeight));
+        count += physics.dice.length;
+      }
+    }
+    expect(sum / count).toBeLessThan(limit); // 1 is the top edge, 0 the middle
+  });
+
   it('the dice wait in their places until the throw', () => {
     const physics = newDice(PHONE);
     const places = () => physics.dice.map((die) => [die.translation().x, die.translation().z]);
     const before = places();
     physics.tiltDevice(down(1, 0, 45));
-    for (let i = 0; i < THREE_SECONDS; i++) physics.step();
+    for (let i = 0; i < ONE_SECOND; i++) physics.step();
     places()
       .flat()
       .forEach((place, i) => expect(place).toBeCloseTo(before.flat()[i] ?? NaN, 2));
   });
 
-  it('tilting still dice makes them roll again and restarts the 3 seconds', () => {
+  it('tilting still dice makes them roll again and restarts the wait', () => {
     const physics = newDice(PHONE);
     physics.throwAll();
     settle(physics);
     physics.tiltDevice(down(0, 1, 45));
     for (let i = 0; i < 10; i++) physics.step();
     expect(physics.settled).toBe(false);
-    expect(settle(physics)).toBeGreaterThanOrEqual(THREE_SECONDS);
+    expect(settle(physics)).toBeGreaterThanOrEqual(ONE_SECOND);
   });
 });
 
 describe('when the roll is read', () => {
   it('never before the throw', () => {
     const physics = newDice(PHONE);
-    for (let i = 0; i < 2 * THREE_SECONDS; i++) physics.step();
+    for (let i = 0; i < 2 * ONE_SECOND; i++) physics.step();
     expect(physics.settled).toBe(false);
   });
 
@@ -190,7 +219,7 @@ describe('when the roll is read', () => {
     }
   });
 
-  it('only after 3 seconds in which no die moved', () => {
+  it('only after 1 second in which no die moved', () => {
     const physics = newDice(PHONE);
     physics.throwAll();
     let lastMoved = 0;
@@ -200,10 +229,10 @@ describe('when the roll is read', () => {
       const speeds = physics.dice.map(speed);
       if (Math.max(...speeds) > 0.2) lastMoved = step;
     });
-    expect(steps - lastMoved).toBeGreaterThanOrEqual(THREE_SECONDS);
+    expect(steps - lastMoved).toBeGreaterThanOrEqual(ONE_SECOND);
   });
 
-  it('a movement of the device after 2 still seconds restarts the 3 seconds; a trembling hand does not', () => {
+  it('a movement of the device during the wait restarts the wait; a trembling hand does not', () => {
     const physics = newDice(PHONE);
     physics.throwAll();
     settle(physics);
@@ -216,9 +245,9 @@ describe('when the roll is read', () => {
     expect(physics.settled).toBe(false);
     settle(physics);
     physics.moveDevice({ x: 1, y: 0, z: 0 });
-    for (let i = 0; i < (2 * THREE_SECONDS) / 3; i++) physics.step();
+    for (let i = 0; i < (2 * ONE_SECOND) / 3; i++) physics.step();
     physics.moveDevice({ x: 1, y: 0, z: 0 });
-    expect(settle(physics)).toBeGreaterThanOrEqual(THREE_SECONDS);
+    expect(settle(physics)).toBeGreaterThanOrEqual(ONE_SECOND);
   });
 
   it('every die then lies flat on the table', () => {

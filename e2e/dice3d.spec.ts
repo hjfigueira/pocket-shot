@@ -4,7 +4,7 @@ import { createRoom, joinAsPlayer } from './helpers.js';
 // one after the other, for the same reason as in playwright.config.ts: 3D scenes need the whole processor
 test.describe.configure({ mode: 'default' });
 
-/** The result needs 3 still seconds after the throw, and a CI machine without a GPU draws few frames. */
+/** The result needs a still second after the throw, and a CI machine without a GPU draws few frames. */
 const SETTLE_TIMEOUT = 45_000;
 
 // a page left open would go on drawing its dice, and slow down the tests after it
@@ -132,7 +132,7 @@ test('shaking the device throws the dice, and they roll until it stops', async (
   await phone.evaluate(() =>
     window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta: 45, gamma: 0 })),
   );
-  await shake(phone, 6000); // much longer than the 3 still seconds
+  await shake(phone, 6000); // much longer than the still second
   await expect(info).toHaveText('Rolling…');
   await expect(resultOf(phone)).toHaveCount(0);
   await expect(resultOf(phone)).toBeVisible({ timeout: SETTLE_TIMEOUT });

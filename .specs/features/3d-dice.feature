@@ -9,7 +9,7 @@ Feature: 3D dice
   When the toggle is on and a player picks the two attributes to roll, their 3D dice appear on a
   glass layer over the sheet: two per attribute above 0 and the luck die, each group in its own
   colour. Moving the device throws them around for as long as it moves. They bounce off the edges
-  of the screen and never leave it. After 3 seconds of stillness the faces that point up are the
+  of the screen and never leave it. After 1 second of stillness the faces that point up are the
   roll, shown to the player and broadcast to the room.
   A "Roll" button rolls without motion, for devices without an accelerometer.
   When the toggle is off, picking the attributes rolls as before, with no dice overlay.
@@ -52,6 +52,7 @@ Feature: 3D dice
     When I shake the device
     Then the dice tumble and I see "Rolling…"
     And they keep moving until I stop
+    And the arc of my hand does not hold them at the top of the screen
 
   Scenario: The dice roll to the side the device is tilted to
     Given the dice were thrown
@@ -63,18 +64,18 @@ Feature: 3D dice
     Then they bounce off the edges of the screen
     And every die is fully visible at all times, also after I turn the device
 
-  Scenario: The result shows after 3 seconds of stillness
+  Scenario: The result shows after 1 second of stillness
     Given the dice were thrown
-    When the dice and the device have been still for 3 seconds
+    When the dice and the device have been still for 1 second
     Then the result shows the faces that point up
     And the room gets the same result, also in its roll history
     When I tap the result
     Then the dice disappear
 
-  Scenario: Moving again restarts the 3 seconds
-    Given the dice have been still for 2 seconds
+  Scenario: Moving again restarts the wait
+    Given the dice have been still for less than 1 second
     When I shake the device
-    Then no result shows until they have been still for 3 seconds again
+    Then no result shows until they have been still for 1 second again
 
   Scenario: The luck die shows a 1
     When the luck die lands on 1
@@ -84,7 +85,7 @@ Feature: 3D dice
   Scenario: The Roll button rolls without motion
     Given a device without an accelerometer, or one where I refused motion access
     When I press "Roll"
-    Then the dice are thrown and the result shows after 3 seconds of stillness
+    Then the dice are thrown and the result shows after 1 second of stillness
 
   Scenario: Closing the dice before the throw, or losing the connection
     When I close the dice before throwing them
