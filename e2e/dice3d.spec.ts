@@ -7,6 +7,11 @@ test.describe.configure({ mode: 'default' });
 /** The result needs 3 still seconds after the throw, and a CI machine without a GPU draws few frames. */
 const SETTLE_TIMEOUT = 45_000;
 
+// a page left open would go on drawing its dice, and slow down the tests after it
+test.afterEach(async ({ browser }) => {
+  await Promise.all(browser.contexts().map((context) => context.close()));
+});
+
 const overlayOf = (page: Page) => page.locator('.dice3d-overlay');
 const resultOf = (page: Page) => page.locator('.dice3d-result');
 
@@ -123,6 +128,10 @@ test('shaking the device throws the dice, and they roll until it stops', async (
   test.setTimeout(90_000);
   const { gm, phone } = await diceOnTheTable(browser);
   const info = overlayOf(phone).locator('.dice3d-info');
+  // held as usual, with the top raised: the dice also have to settle on a sloping table
+  await phone.evaluate(() =>
+    window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta: 45, gamma: 0 })),
+  );
   await shake(phone, 6000); // much longer than the 3 still seconds
   await expect(info).toHaveText('Rolling…');
   await expect(resultOf(phone)).toHaveCount(0);

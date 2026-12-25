@@ -29,15 +29,11 @@ Feature: 3D dice
   Scenario: The 3D dice toggle is in the menu
     When I open the menu
     Then I see the "3D dice" toggle with the hint "Selecting shows 3D dice."
+    And in Portuguese "Dados 3D" with the hint "Ao selecionar, mostra dados 3D."
 
   Scenario: Narrators have no toggle
     When narrator "Rui" opens the menu
     Then he does not see the "3D dice" toggle
-
-  Scenario: The toggle in Portuguese
-    Given the app language is Portuguese
-    When I open the menu
-    Then I see the "Dados 3D" toggle with the hint "Ao selecionar, mostra dados 3D."
 
   Scenario: The choice is kept on the device
     When I turn the "3D dice" toggle on
@@ -56,6 +52,11 @@ Feature: 3D dice
     When I shake the device
     Then the dice tumble and I see "Rolling…"
     And they keep moving until I stop
+
+  Scenario: The dice roll to the side the device is tilted to
+    Given the dice were thrown
+    When I hold the device with one side lower than the other
+    Then the dice roll towards the lower side and come to rest there
 
   Scenario: The dice stay on the screen
     When the dice are thrown

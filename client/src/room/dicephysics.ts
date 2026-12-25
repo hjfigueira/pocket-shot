@@ -30,6 +30,10 @@ const LID_HEIGHT = 4;
 const WALL_MARGIN = 0.25;
 
 const GRAVITY = 20;
+/** Before the throw the dice wait on a level table, however the device is held. */
+const LEVEL: Vector = { x: 0, y: -GRAVITY, z: 0 };
+/** Steepest slope of the table (30 degrees): the dice run to the low side, but can still lie flat there. */
+const MAX_TILT = (30 * Math.PI) / 180;
 /** Faster dice could sink into a wall for a moment. */
 const MAX_SPEED = 16;
 const MAX_SPIN = 25;
@@ -134,6 +138,8 @@ export class DicePhysics {
   private thrown: RigidBody[] = [];
   private deviceAcceleration: Vector = { x: 0, y: 0, z: 0 };
   private pushSteps = 0;
+  /** Pulls the thrown dice to the side of the screen that the device holds lowest. */
+  private gravity = LEVEL;
   private stillSteps = 0;
   /** Steps since the dice were last thrown, pushed or nudged. */
   private untouchedSteps = 0;
@@ -143,7 +149,7 @@ export class DicePhysics {
     diceCount: number,
     private table: TableSize,
   ) {
-    this.world = new rapier.World({ x: 0, y: -GRAVITY, z: 0 });
+    this.world = new rapier.World(LEVEL);
     this.addPlane({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
     this.addPlane({ x: 0, y: LID_HEIGHT, z: 0 }, { x: 0, y: -1, z: 0 });
     this.buildWalls();
@@ -184,7 +190,17 @@ export class DicePhysics {
     this.pushSteps = length(acceleration) > DEVICE_MOVING ? PUSH_STEPS : 0;
   }
 
+  /** The device is held so that down is this direction on the axes of the screen; its length does not matter. */
+  tiltDevice(down: Vector) {
+    const sideways = Math.hypot(down.x, down.z);
+    const tilt = Math.min(Math.atan2(sideways, -down.y), MAX_TILT);
+    const slope = sideways > 0 ? (GRAVITY * Math.sin(tilt)) / sideways : 0;
+    this.gravity = { x: down.x * slope, y: -GRAVITY * Math.cos(tilt), z: down.z * slope };
+    this.thrown.forEach((die) => die.wakeUp()); // sleeping dice would not notice the new slope
+  }
+
   step() {
+    this.world.gravity = this.thrown.length > 0 ? this.gravity : LEVEL;
     const deviceMoves = this.pushSteps > 0;
     if (deviceMoves) {
       this.pushDice();
@@ -286,8 +302,15 @@ export class DicePhysics {
     const crooked = this.thrown.filter((die) => !liesFlat(die));
     for (const die of crooked) {
       const { x, z } = die.translation();
+      const up = random(3, 5);
+      // on a slope the die must hop uphill, or it would land on the same heap again
+      const uphill = up / this.gravity.y;
       // towards the middle, where there is room to lie flat
-      const inwards = { x: -Math.sign(x) * random(0, 4), y: random(3, 5), z: -Math.sign(z) * random(0, 4) };
+      const inwards = {
+        x: -Math.sign(x) * random(0, 4) + this.gravity.x * uphill,
+        y: up,
+        z: -Math.sign(z) * random(0, 4) + this.gravity.z * uphill,
+      };
       die.applyImpulse(inwards, true);
       die.applyTorqueImpulse({ x: random(-1, 1), y: random(-1, 1), z: random(-1, 1) }, true);
     }

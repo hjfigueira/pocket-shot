@@ -12,8 +12,8 @@ stop, and the server rolls other numbers than the dice show.
 1. The faces on screen are the roll; the server checks them and counts the hits (ADR 07.01). (default, to confirm)
 2. The walls are the edges of the view, so a die bounces where the screen ends. A lid keeps the dice in. (user)
 3. The camera looks straight down. Turning the device moves the walls and brings the dice back inside. (default)
-4. The device's movement pushes the dice for as long as it lasts. The table stays level, so a tilted phone does not
-   pile the dice up on one side. (user; level table: default)
+4. The device's movement pushes the dice for as long as it lasts. Its angle tilts the table, up to 30 degrees so
+   the dice can still lie flat: they roll to the low side. Before the throw the table is level. (user; limit: default)
 5. The result shows when dice and device have been still for 3 seconds; any movement restarts the count. (user)
 6. A die leaning on another or on a wall is nudged until it lies flat. (default)
 7. The result shows over the dice; a tap closes it. The room gets it at the same moment. (default)
@@ -35,8 +35,8 @@ stop, and the server rolls other numbers than the dice show.
   screen sizes); integration for refused faces; e2e with simulated motion events.
 - `e2e/_diag.spec.ts` checks nothing and only prints; remove it.
 
-No database change, so a rollback is safe. Deploy the server with the client: an old server ignores the faces.
+No database change, so a rollback is safe.
 
 **Risks.**
 
-- Sensors differ and hands tremble: test the stillness limit on a real iPhone and a real Android.
+- Sensors differ and hands tremble: test on a real iPhone and Android.

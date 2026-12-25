@@ -2,7 +2,7 @@ import { t } from '../i18n';
 import type { RollFaces } from '../../../shared/dice';
 import { DicePhysics, STEP, tableSize, type Rapier } from './dicephysics';
 import { DiceScene, type DiceGroup, type Three } from './dicescene';
-import { askForMotion, listenToMotion, type Acceleration } from './motion';
+import { askForMotion, listenToDevice, type ScreenVector } from './motion';
 import { esc, findElement } from './util';
 
 /** Device acceleration, in m/s² without gravity, that starts the throw. Just holding the device stays below it. */
@@ -111,11 +111,12 @@ export class Dice3DOverlay {
       this.showResult(layer, roll.onSettled({ attrs, lucky: luckyFaces }));
     };
 
-    const onMotion = (acceleration: Acceleration) => {
+    const onMotion = (acceleration: ScreenVector) => {
       if (Math.hypot(acceleration.x, acceleration.y, acceleration.z) > SHAKE_START) throwDice();
       physics.moveDevice(acceleration);
     };
-    if (canMove) this.cleanups.push(listenToMotion(onMotion));
+    const onTilt = (down: ScreenVector) => physics.tiltDevice(down);
+    if (canMove) this.cleanups.push(listenToDevice({ onMotion, onTilt }));
 
     const onResize = () => {
       physics.resize(table());

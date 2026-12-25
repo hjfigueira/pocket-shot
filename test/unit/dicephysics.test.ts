@@ -115,6 +115,59 @@ describe('the dice stay on the screen', () => {
   });
 });
 
+describe('the tilt of the device', () => {
+  /** Down for a device that is raised this many degrees on the side opposite to `x`, `z`. */
+  const down = (x: number, z: number, degrees: number) => {
+    const angle = (degrees * Math.PI) / 180;
+    return { x: x * Math.sin(angle), y: -Math.cos(angle), z: z * Math.sin(angle) };
+  };
+  const SIDES_OF_SCREEN: [string, number, number][] = [
+    ['right', 1, 0],
+    ['left', -1, 0],
+    ['bottom', 0, 1],
+    ['top', 0, -1],
+  ];
+  // 45 degrees is how a phone is usually held; at 90 it stands upright
+  const cases = SIDES_OF_SCREEN.flatMap(([side, x, z]) => [45, 90].map((degrees) => ({ side, x, z, degrees })));
+
+  it.each(cases)('$degrees degrees to the $side: the dice end up there, flat and in view', ({ x, z, degrees }) => {
+    let furthest = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      const physics = newDice(PHONE);
+      physics.tiltDevice(down(x, z, degrees));
+      physics.throwAll();
+      settle(physics, () => (furthest = Math.max(furthest, outside(physics, PHONE))));
+      const edge = x === 0 ? PHONE.halfHeight : PHONE.halfWidth;
+      const places = physics.dice.map((die) => (die.translation().x * x + die.translation().z * z) / edge);
+      const average = places.reduce((sum, place) => sum + place, 0) / places.length;
+      expect(average).toBeGreaterThan(0.3); // 0 is the middle, 1 the edge
+      physics.dice.forEach((die) => expect(die.translation().y).toBeCloseTo(HALF_DIE, 1));
+    }
+    expect(furthest).toBeLessThanOrEqual(0);
+  });
+
+  it('the dice wait in their places until the throw', () => {
+    const physics = newDice(PHONE);
+    const places = () => physics.dice.map((die) => [die.translation().x, die.translation().z]);
+    const before = places();
+    physics.tiltDevice(down(1, 0, 45));
+    for (let i = 0; i < THREE_SECONDS; i++) physics.step();
+    places()
+      .flat()
+      .forEach((place, i) => expect(place).toBeCloseTo(before.flat()[i] ?? NaN, 2));
+  });
+
+  it('tilting still dice makes them roll again and restarts the 3 seconds', () => {
+    const physics = newDice(PHONE);
+    physics.throwAll();
+    settle(physics);
+    physics.tiltDevice(down(0, 1, 45));
+    for (let i = 0; i < 10; i++) physics.step();
+    expect(physics.settled).toBe(false);
+    expect(settle(physics)).toBeGreaterThanOrEqual(THREE_SECONDS);
+  });
+});
+
 describe('when the roll is read', () => {
   it('never before the throw', () => {
     const physics = newDice(PHONE);
@@ -196,10 +249,14 @@ describe('the faces', () => {
   // The limits are more than 5 standard deviations from the expected number, so chance alone does not fail these.
   const countFaces = (faces: number[]) => [1, 2, 3, 4, 5, 6].map((value) => faces.filter((f) => f === value).length);
 
-  it('every value comes up about equally often', () => {
+  it.each([
+    ['level', { x: 0, y: -1, z: 0 }],
+    ['held at 45 degrees', { x: 0, y: -1, z: 1 }],
+  ])('every value comes up about equally often, %s', (_, down) => {
     const faces: number[] = [];
     for (let i = 0; i < 120; i++) {
       const physics = newDice(PHONE);
+      physics.tiltDevice(down);
       physics.throwAll();
       settle(physics);
       faces.push(...physics.faces());
