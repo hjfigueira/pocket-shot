@@ -10,7 +10,16 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL: `http://127.0.0.1:${PORT}`, locale: 'en-US', trace: 'retain-on-failure' },
-  projects: [{ name: 'mobile-chrome', use: { ...devices['Pixel 7'] } }],
+  projects: [
+    { name: 'mobile-chrome', use: { ...devices['Pixel 7'] }, testIgnore: '**/dice3d.spec.ts' },
+    // after the others: without a GPU a 3D scene takes many processor cores, and tests beside it would time out
+    {
+      name: '3d-dice',
+      use: { ...devices['Pixel 7'] },
+      testMatch: '**/dice3d.spec.ts',
+      dependencies: ['mobile-chrome'],
+    },
+  ],
   webServer: {
     command: 'npm run build && node dist/server/server/src/index.js',
     url: `http://127.0.0.1:${PORT}/healthz`,

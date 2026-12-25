@@ -1,5 +1,5 @@
 import type { Sheet } from './sheet.js';
-import type { RollResult } from './dice.js';
+import type { RollFaces, RollResult } from './dice.js';
 
 export type Role = 'player' | 'gm';
 
@@ -35,7 +35,8 @@ export type ClientMsg =
       /** Narrator key, needed to join as a new narrator. */ gmKey?: string;
     }
   | { t: 'sheet'; sheet: Sheet }
-  | { t: 'roll'; attrs: [number, number] }
+  /** `faces` are the 3D dice as they landed on the device (ADR 07.01); without them the server rolls. */
+  | { t: 'roll'; attrs: [number, number]; faces?: RollFaces }
   | { t: 'leave'; deleteSheet: boolean }
   | { t: 'kick'; memberId: string }
   | { t: 'rename'; name: string }

@@ -1069,16 +1069,84 @@ html:has(body.home) {
   height: 100%;
   display: block;
 }
-.dice3d-info {
+.dice3d-top {
   position: absolute;
   top: calc(18px + env(safe-area-inset-top));
-  left: 0;
-  right: 0;
-  margin: 0;
-  color: #333;
+  left: 56px; /* room for the close button, on both sides to stay centred */
+  right: 56px;
   text-align: center;
-  pointer-events: none;
+}
+.dice3d-info {
+  margin: 0;
+  min-height: 1.4em;
+  color: #333;
   font: var(--text-body);
+}
+.dice3d-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font: var(--text-small);
+}
+.dice3d-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* the same colours as the dice in dicescene.ts */
+.dice3d-legend i {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #000;
+  background: #fff;
+}
+.dice3d-legend i.second {
+  background: #1a1a1a;
+}
+.dice3d-legend i.luck {
+  background: #c62828;
+}
+/* a phone on its side: beside the waiting dice instead of under them */
+@media (max-height: 480px) and (orientation: landscape) {
+  .dice3d-top {
+    left: calc(16px + env(safe-area-inset-left));
+    right: auto;
+    text-align: left;
+  }
+  .dice3d-legend {
+    flex-direction: column;
+  }
+}
+.dice3d-close {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top));
+  right: calc(8px + env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: #000;
+  cursor: pointer;
+  font: var(--text-title);
+}
+.dice3d-close[hidden] {
+  display: none;
+}
+.dice3d-result {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(340px, calc(100% - 32px));
+  transform: translate(-50%, -50%);
+  animation: none;
+}
+.dice3d-result .notsent {
+  margin: 0 0 6px;
+  font: var(--text-strong);
 }
 .dice3d-roll-btn {
   position: absolute;
@@ -1096,7 +1164,7 @@ html:has(body.home) {
   text-transform: uppercase;
   letter-spacing: var(--button-spacing);
 }
-.dice3d-roll-btn.hidden {
+.dice3d-roll-btn[hidden] {
   display: none;
 }
 .dice3d-roll-btn:disabled {

@@ -6,9 +6,11 @@ Feature: 3D dice
   The bottom menu button is a cog. The menu holds a "3D dice" toggle ("Dados 3D" in Portuguese)
   with the hint "Selecting shows 3D dice." ("Ao selecionar, mostra dados 3D."). The choice is kept
   on this device. Narrators do not roll, so their menu has no toggle.
-  When the toggle is on and a player picks the two attributes to roll, five 3D dice appear on a
-  glass layer over the sheet, at rest. Shaking the device spins the dice; when the shaking stops,
-  the dice settle on their faces and the roll is broadcast to the room like a classic roll.
+  When the toggle is on and a player picks the two attributes to roll, their 3D dice appear on a
+  glass layer over the sheet: two per attribute above 0 and the luck die, each group in its own
+  colour. Moving the device throws them around for as long as it moves. They bounce off the edges
+  of the screen and never leave it. After 3 seconds of stillness the faces that point up are the
+  roll, shown to the player and broadcast to the room.
   A "Roll" button rolls without motion, for devices without an accelerometer.
   When the toggle is off, picking the attributes rolls as before, with no dice overlay.
   All texts exist in Portuguese and English.
@@ -45,31 +47,53 @@ Feature: 3D dice
   Scenario: With 3D dice on, picking two attributes shows the dice
     Given the "3D dice" toggle is on
     When I pick "Recollection" and then "Acuity" to roll
-    Then five 3D dice appear over the sheet at rest
+    Then two dice for each attribute and the luck die appear over the sheet at rest
     And I see "Shake to roll" and a "Roll" button
     And the roll has not been sent yet
 
-  Scenario: Shaking the device rolls the dice
-    Given the five dice are at rest
+  Scenario: The dice roll for as long as the device moves
+    Given the dice are at rest
     When I shake the device
-    Then the dice spin
-    And I see "Rolling…"
-    When I stop shaking
-    Then the dice settle on their faces
-    And the roll is broadcast to the room like a classic roll
-    And the dice disappear
+    Then the dice tumble and I see "Rolling…"
+    And they keep moving until I stop
+
+  Scenario: The dice stay on the screen
+    When the dice are thrown
+    Then they bounce off the edges of the screen
+    And every die is fully visible at all times, also after I turn the device
+
+  Scenario: The result shows after 3 seconds of stillness
+    Given the dice were thrown
+    When the dice and the device have been still for 3 seconds
+    Then the result shows the faces that point up
+    And the room gets the same result, also in its roll history
+    When I tap the result
+    Then the dice disappear
+
+  Scenario: Moving again restarts the 3 seconds
+    Given the dice have been still for 2 seconds
+    When I shake the device
+    Then no result shows until they have been still for 3 seconds again
+
+  Scenario: The luck die shows a 1
+    When the luck die lands on 1
+    Then only the luck die is thrown again
+    And the result shows all its values
 
   Scenario: The Roll button rolls without motion
-    Given the five dice are at rest on a device without an accelerometer
+    Given a device without an accelerometer, or one where I refused motion access
     When I press "Roll"
-    Then the dice spin and settle on their faces
-    And the roll is broadcast to the room like a classic roll
-    And the dice disappear
+    Then the dice are thrown and the result shows after 3 seconds of stillness
 
-  Scenario: The roll shows in the room as usual
-    Given the dice rolled with "Recollection" and "Acuity"
-    Then the roll card shows both attributes, their dice and the luck die
-    And the roll is in the room's roll history
+  Scenario: Closing the dice before the throw, or losing the connection
+    When I close the dice before throwing them
+    Then nothing is rolled
+    When the dice settle while the device is offline
+    Then I see that I am offline and the room gets no roll
+
+  Scenario: The server refuses impossible dice
+    When a device sends a wrong number of dice or a value outside 1 to 6
+    Then the server refuses the roll and the room sees nothing
 
   Scenario: With 3D dice off, picking two attributes rolls as before
     Given the "3D dice" toggle is off

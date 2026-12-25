@@ -5,7 +5,7 @@ import type { RollEntry } from '../../../shared/protocol';
 const dieSvg = (n: number, cls: string) =>
   `<svg class="d ${cls}" aria-hidden="true"><use href="#d${Math.min(6, Math.max(1, n))}"/></svg>`;
 
-function rollHtml(r: RollEntry, full = true) {
+export function rollHtml(r: Pick<RollEntry, 'name' | 'result' | 'at'>, full = true) {
   const L = t(),
     res = r.result;
   const attrs = res.attrs

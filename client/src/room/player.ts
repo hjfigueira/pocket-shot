@@ -1,12 +1,14 @@
 import { createSheet, type SheetView, setSheetSettings } from '../sheet';
 import { t } from '../i18n';
 import { rooms, localSheet, narratorKeys, settings } from '../store';
-import { emptySheet, type Sheet } from '../../../shared/sheet';
+import { current, emptySheet, type Sheet } from '../../../shared/sheet';
+import { attrDiceCount, rollFromFaces, type RollFaces } from '../../../shared/dice';
 import type { Member, ServerMsg } from '../../../shared/protocol';
 import type { RoleView, RoomContext, Slide, Action } from './view';
 import { esc } from './util';
 import { narratorUrl } from './qr';
 import { Dice3DOverlay } from './dice3d';
+import { rollHtml } from './rolls';
 
 /**
  * Player: edits their own sheet (saved locally first, synced to the server) and picks attributes to roll.
@@ -79,10 +81,16 @@ export class PlayerView implements RoleView {
     return !!this.savedSheet();
   }
 
+  /** The sheet on screen; before the room answered, the copy saved on this device. */
+  private shownSheet() {
+    const { me, sheets } = this.ctx.state;
+    return me ? sheets[me.id] : this.savedSheet();
+  }
+
   slides(): Slide[] {
     const L = t(),
       { state } = this.ctx;
-    const s = state.me ? state.sheets[state.me.id] : this.savedSheet();
+    const s = this.shownSheet();
     if (!s) {
       this.sheet = undefined;
       return [{ label: L.sheet, el: state.notFound ? this.notFoundCard(state.notFound) : this.connectingCard() }];
@@ -90,20 +98,39 @@ export class PlayerView implements RoleView {
     setSheetSettings(() => settings.load());
     this.sheet = createSheet(s, {
       onChange: (x) => this.changed(x),
-      onRoll: (a, b) => {
-        this.sendPending();
-        if (!this.ctx.send({ t: 'roll', attrs: [a, b] })) this.ctx.toast(L.offline);
-      },
-      onRoll3D: (a, b) => {
-        this.diceOverlay
-          .show(() => {
-            this.sendPending();
-            this.ctx.send({ t: 'roll', attrs: [a, b] });
-          })
-          .catch(() => this.diceOverlay.hide());
-      },
+      onRoll: (a, b) => this.rollOnServer(a, b),
+      onRoll3D: (a, b) => this.roll3D(a, b),
     });
     return [{ label: L.sheet, el: this.sheet.el }];
+  }
+
+  private rollOnServer(a: number, b: number) {
+    this.sendPending();
+    if (!this.ctx.send({ t: 'roll', attrs: [a, b] })) this.ctx.toast(t().offline);
+  }
+
+  private roll3D(a: number, b: number) {
+    const shown = this.shownSheet();
+    if (!shown) return;
+    const sheet = structuredClone(shown); // the result must fit the dice on the table, whatever changes meanwhile
+    const attributeDice = (i: number) => ({ name: t().attrs[i] ?? '', diceCount: attrDiceCount(current(sheet, i)) });
+    this.diceOverlay
+      .show({
+        attrs: [attributeDice(a), attributeDice(b)],
+        onSettled: (faces) => this.finishRoll3D(sheet, a, b, faces),
+      })
+      // the 3D code could not be loaded: roll as without 3D dice
+      .catch(() => this.rollOnServer(a, b));
+  }
+
+  /** Sends the faces of the 3D dice to the room. Returns the result to show over the dice. */
+  private finishRoll3D(sheet: Sheet, a: number, b: number, faces: RollFaces) {
+    this.sendPending();
+    const sent = this.ctx.send({ t: 'roll', attrs: [a, b], faces });
+    const result = rollFromFaces(sheet, a, b, faces);
+    const name = this.ctx.state.me?.name ?? sheet.f.name ?? '';
+    const notice = sent ? '' : `<p class="notsent">${esc(t().rollNotSent)}</p>`;
+    return notice + (result ? rollHtml({ name, result, at: Date.now() }) : '');
   }
 
   /** Where the sheet would be: the not-found notice (Q15) and the button that makes the sheet. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rollLucky, rollTest } from '../../shared/dice.js';
+import { rollFromFaces, rollLucky, rollTest } from '../../shared/dice.js';
 import { normalizeSheet, cnd } from '../../shared/sheet.js';
 
 const seq =
@@ -33,6 +33,153 @@ describe('test roll', () => {
     const z = normalizeSheet({ v: [0, 0, 0, 0, 0, 0, 0, 0] });
     expect(rollTest(z, 0, 1, seq(6)).total).toBe(-2);
   });
+});
+
+describe('roll from the faces of the 3D dice (ADR 07.01)', () => {
+  // attribute 0 has a score of 2, attribute 1 of 4 and attribute 2 of 0
+  const sheet = normalizeSheet({ v: [3, 4, 0, 1, 3, 4, 1, 2], t: [1, 0, 0, 0, 0, 0, 0, 0] });
+
+  it('counts the hits of the faces as the server does for its own dice', () => {
+    const faces = {
+      attrs: [
+        [2, 3],
+        [4, 5],
+      ],
+      lucky: [1, 1, 6],
+    };
+    expect(rollFromFaces(sheet, 0, 1, faces)).toEqual(rollTest(sheet, 0, 1, seq(2, 3, 4, 5, 1, 1, 6)));
+    expect(rollFromFaces(sheet, 0, 1, faces)).toMatchObject({ lucky: { dice: [1, 1, 6], hits: 4 }, total: 6 });
+  });
+  it('an attribute at 0 has no dice', () => {
+    expect(rollFromFaces(sheet, 0, 2, { attrs: [[1, 1], []], lucky: [4] })).toMatchObject({ total: 2 });
+    expect(
+      rollFromFaces(sheet, 0, 2, {
+        attrs: [
+          [1, 1],
+          [1, 1],
+        ],
+        lucky: [4],
+      }),
+    ).toBeUndefined();
+  });
+  it.each([
+    ['no faces', null],
+    ['not an object', 'faces'],
+    ['no attributes', { lucky: [3] }],
+    ['one attribute', { attrs: [[2, 3]], lucky: [3] }],
+    [
+      'a third attribute',
+      {
+        attrs: [
+          [2, 3],
+          [4, 5],
+          [1, 1],
+        ],
+        lucky: [3],
+      },
+    ],
+    ['too few dice', { attrs: [[2], [4, 5]], lucky: [3] }],
+    [
+      'too many dice',
+      {
+        attrs: [
+          [2, 3],
+          [4, 5, 1],
+        ],
+        lucky: [3],
+      },
+    ],
+    [
+      'a 0',
+      {
+        attrs: [
+          [0, 3],
+          [4, 5],
+        ],
+        lucky: [3],
+      },
+    ],
+    [
+      'a 7',
+      {
+        attrs: [
+          [2, 3],
+          [4, 7],
+        ],
+        lucky: [3],
+      },
+    ],
+    [
+      'half a pip',
+      {
+        attrs: [
+          [2.5, 3],
+          [4, 5],
+        ],
+        lucky: [3],
+      },
+    ],
+    [
+      'text for a die',
+      {
+        attrs: [
+          ['2', 3],
+          [4, 5],
+        ],
+        lucky: [3],
+      },
+    ],
+    [
+      'no luck die',
+      {
+        attrs: [
+          [2, 3],
+          [4, 5],
+        ],
+        lucky: [],
+      },
+    ],
+    [
+      'a luck die that is not a list',
+      {
+        attrs: [
+          [2, 3],
+          [4, 5],
+        ],
+        lucky: 3,
+      },
+    ],
+    [
+      'a luck die not thrown again after a 1',
+      {
+        attrs: [
+          [2, 3],
+          [4, 5],
+        ],
+        lucky: [1],
+      },
+    ],
+    [
+      'a luck die thrown again after a 3',
+      {
+        attrs: [
+          [2, 3],
+          [4, 5],
+        ],
+        lucky: [3, 2],
+      },
+    ],
+    [
+      'an endless luck die',
+      {
+        attrs: [
+          [2, 3],
+          [4, 5],
+        ],
+        lucky: [...Array<number>(20).fill(1), 2],
+      },
+    ],
+  ])('refuses %s', (_, faces) => expect(rollFromFaces(sheet, 0, 1, faces)).toBeUndefined());
 });
 
 describe('sheet normalization', () => {

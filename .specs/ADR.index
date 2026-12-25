@@ -25,6 +25,8 @@ Pocket Shot — decisions in force. File: .specs/adr/<id>-*.md · Template: .spe
    05.02  A new player's sheet opens on joining, unless a character was not found
 06 Home
    06.03  One home screen: name and User ID, then Create a room and Join a room; room links show it for that room
+07 Dice
+   07.01  The 3D dice on screen decide the roll; the server checks them
 
 Superseded (do not read): 01.01 by 01.04 · 01.02 by 01.05 · 01.03 by 01.07 · 01.04 by 01.06 · 02.01 by 02.08 ·
 02.02 by 02.04 · 02.03 by 02.06 · 02.04 by 02.06 · 02.05 by 02.07 · 03.01 by 03.08 · 03.02 by 03.09 · 03.03 by 03.07 · 05.01 by 05.02 ·

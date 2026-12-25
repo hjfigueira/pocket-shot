@@ -423,6 +423,82 @@ describe('sheets made by the player (ADR 05.01)', () => {
   });
 });
 
+describe('rolls with 3D dice (ADR 07.01)', () => {
+  /** A narrator and a player with a sheet, both in the room. */
+  async function playing() {
+    const { code, gmKey } = await newRoom();
+    const rui = await joinAs(code, 'gm', 'Rui', { gmKey });
+    const ana = await joinAs(code, 'player', 'Ana', { userId: newId() });
+    ana.c.send({ t: 'sheet', sheet: filled });
+    await rui.c.next('sheet');
+    return { code, rui: rui.c, ana: ana.c };
+  }
+
+  it('the faces from the device are the roll, for the room and in its history', async () => {
+    const { code, rui, ana } = await playing();
+    ana.send({
+      t: 'roll',
+      attrs: [0, 1],
+      faces: {
+        attrs: [
+          [1, 6],
+          [5, 2],
+        ],
+        lucky: [1, 4],
+      },
+    });
+    const { roll } = await rui.next('roll');
+    expect(roll.result.attrs.map((a) => a.dice)).toEqual([
+      [1, 6],
+      [5, 2],
+    ]);
+    expect(roll.result).toMatchObject({ lucky: { dice: [1, 4], hits: 2 }, total: 4 });
+    expect((await ana.next('roll')).roll).toEqual(roll);
+    expect(store.recentRolls(code, 20)).toEqual([roll]);
+  });
+
+  it.each([
+    [
+      'a wrong number of dice',
+      {
+        attrs: [
+          [1, 6, 1],
+          [5, 2],
+        ],
+        lucky: [4],
+      },
+    ],
+    [
+      'a value outside 1 to 6',
+      {
+        attrs: [
+          [1, 7],
+          [5, 2],
+        ],
+        lucky: [4],
+      },
+    ],
+    [
+      'a luck die not thrown again after a 1',
+      {
+        attrs: [
+          [1, 6],
+          [5, 2],
+        ],
+        lucky: [1],
+      },
+    ],
+    ['null', null],
+  ])('refuses %s: nothing is stored and nobody is told', async (_, faces) => {
+    const { code, rui, ana } = await playing();
+    ana.send({ t: 'roll', attrs: [0, 1], faces });
+    expect((await ana.next('error')).code).toBe('bad_request');
+    expect(store.recentRolls(code, 20)).toEqual([]);
+    expect(await drain(rui)).not.toContain('roll');
+    expect(await drain(ana)).not.toContain('roll');
+  });
+});
+
 describe('moving per-room keys to the device User ID (ADR 01.08)', () => {
   it('a saved key with adopt moves the membership; the old key then fails', async () => {
     const code = await createRoom();

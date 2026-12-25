@@ -5,7 +5,7 @@ import { Store, hashToken, type MemberRow } from './store.js';
 import { config } from './config.js';
 import { normalizeSheet, type Sheet } from '../../shared/sheet.js';
 import { RateLimiter } from './limiter.js';
-import { rollTest, type D6, cryptoD6 } from '../../shared/dice.js';
+import { rollFromFaces, rollTest, type D6, cryptoD6 } from '../../shared/dice.js';
 import {
   canonicalKey,
   isRoomCode,
@@ -338,13 +338,15 @@ export class Hub {
           this.err(c, 'forbidden');
           return;
         }
-        const roll = this.store.addRoll(
-          me.room_code,
-          me.id,
-          me.name,
-          rollTest(sheet, attrs[0], attrs[1], this.d6),
-          config.rollHistory,
-        );
+        const result =
+          msg.faces === undefined
+            ? rollTest(sheet, attrs[0], attrs[1], this.d6)
+            : rollFromFaces(sheet, attrs[0], attrs[1], msg.faces);
+        if (!result) {
+          this.err(c, 'bad_request');
+          return;
+        }
+        const roll = this.store.addRoll(me.room_code, me.id, me.name, result, config.rollHistory);
         this.broadcast(me.room_code, { t: 'roll', roll });
         return;
       }

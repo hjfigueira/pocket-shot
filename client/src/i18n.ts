@@ -136,7 +136,8 @@ const pt = {
   roll: 'Rolar',
   threeDDice: 'Dados 3D',
   threeDDiceHint: 'Ao selecionar, mostra dados 3D.',
-  noMotion: 'Toque para rolar',
+  noMotion: 'Toque em Rolar para lançar os dados',
+  rollNotSent: 'Sem conexão. Esta rolagem não foi enviada à sala.',
 };
 type Dict = typeof pt;
 const en: Dict = {
@@ -270,7 +271,8 @@ const en: Dict = {
   roll: 'Roll',
   threeDDice: '3D Dice',
   threeDDiceHint: 'Selecting shows 3D dice.',
-  noMotion: 'Tap to roll',
+  noMotion: 'Tap Roll to throw the dice',
+  rollNotSent: 'Offline. This roll was not sent to the room.',
 };
 
 const dicts = { pt, en };
