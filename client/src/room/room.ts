@@ -525,7 +525,7 @@ ${this.slow ? `<p>${L.enteringSlow}</p>` : ''}
       H = innerHeight - nav - top,
       pad = Math.min(10, W * 0.02);
     let s = Math.min((W - 2 * pad) / 374.17, (H - 2 * pad) / 793.7);
-    if (s < 0.8) s = Math.min((W - 2 * pad) / 374.17, 1.6);
+    if (s < 0.8) s = Math.min((W - 2 * pad) / 374.17, 1.2);
     const r = document.documentElement.style;
     r.setProperty('--s', s.toFixed(4));
     r.setProperty('--pad', `${pad}px`);

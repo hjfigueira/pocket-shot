@@ -100,7 +100,7 @@ function renderBoxes(box: HTMLElement, ctx: HomeContext) {
   const L = t();
   const { form } = ctx;
   const square = (name: HomeBox, label: string) =>
-    `<button type="button" class="box" id="box-${name}" aria-expanded="${form.openBox === name}">${label}</button>`;
+    `<button type="button" class="home-box" id="box-${name}" aria-expanded="${form.openBox === name}">${label}</button>`;
   box.innerHTML = `<div class="boxes">${square('create', L.createARoom)}${square('join', L.joinARoom)}</div>
 ${form.openBox ? `<section class="open-box" aria-labelledby="box-${form.openBox}"></section>` : ''}`;
 

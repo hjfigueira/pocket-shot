@@ -802,7 +802,7 @@ test('names are shown as typed, and nothing is cut or scrolls sideways on a 360 
           const cut = [...document.querySelectorAll<HTMLElement>('.home-wrap *:not(input):not(svg *)')].filter(
             (el) => el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0,
           );
-          const small = [...document.querySelectorAll<HTMLElement>('.box, .primary, .link, .id-line, .go')].filter(
+          const small = [...document.querySelectorAll<HTMLElement>('.home-box, .primary, .link, .id-line, .go')].filter(
             (el) => el.offsetHeight < 44,
           );
           return [...(sideways ? ['page'] : []), ...[...cut, ...small].map((el) => el.className || el.tagName)];
