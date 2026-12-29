@@ -2,7 +2,7 @@
   "name": "pocket-shot",
   "version": "0.1.0",
   "private": true,
-  "description": "One Page RPG companion: character sheets, rooms and shared rolls over WebSocket.",
+  "description": "Pocket Shot, a companion app for One Page RPG: character sheets, rooms and shared rolls over WebSocket.",
   "type": "module",
   "engines": {
     "node": ">=22"

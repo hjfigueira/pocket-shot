@@ -6,7 +6,10 @@ export type Lang = 'pt' | 'en';
 const KEY = 'pocket-shot:lang';
 
 const pt = {
-  appTag: 'Ficha, salas e rolagens para o One Page RPG',
+  pageTitle: 'Pocket Shot: ficha, dados e salas para One Page RPG',
+  pageDescription:
+    'Ficha de personagem, regras e dados 3D para One Page RPG. Crie uma sala, compartilhe o código e role com o grupo. Grátis e sem cadastro.',
+  appTag: 'Ficha, salas e rolagens para One Page RPG',
   install: 'Instalar app',
   installIos: 'No iPhone ou iPad: toque em Compartilhar e depois em “Adicionar à Tela de Início”.',
   siteQrShow: 'Mostrar QR do app',
@@ -141,6 +144,9 @@ const pt = {
 };
 type Dict = typeof pt;
 const en: Dict = {
+  pageTitle: 'Pocket Shot: character sheet, dice and rooms for One Page RPG',
+  pageDescription:
+    'Character sheet, rules and 3D dice for One Page RPG. Create a room, share the code and roll with your group. Free, no sign-up.',
   appTag: 'Sheets, rooms and rolls for One Page RPG',
   install: 'Install app',
   installIos: 'On iPhone or iPad: tap Share, then “Add to Home Screen”.',
@@ -308,6 +314,8 @@ export function setLang(l: Lang) {
     /* storage blocked: the choice lasts until the page closes */
   }
   document.documentElement.lang = l === 'pt' ? 'pt-BR' : 'en';
+  document.title = t().pageTitle;
+  document.querySelector('meta[name="description"]')?.setAttribute('content', t().pageDescription);
   document.documentElement.style.setProperty('--ex-label', l === 'pt' ? '"Exemplo "' : '"Example "');
   listeners.forEach((f) => f());
 }

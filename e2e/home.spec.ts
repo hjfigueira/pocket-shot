@@ -821,3 +821,13 @@ test('names are shown as typed, and nothing is cut or scrolls sideways on a 360 
     await entered(narrator);
   }
 });
+
+test('the page title and description follow the language', async ({ page }) => {
+  await page.goto('/');
+  const description = page.locator('meta[name="description"]');
+  await expect(page).toHaveTitle('Pocket Shot: character sheet, dice and rooms for One Page RPG');
+  await expect(description).toHaveAttribute('content', /^Character sheet/);
+  await page.locator('[data-lang="pt"]').click();
+  await expect(page).toHaveTitle('Pocket Shot: ficha, dados e salas para One Page RPG');
+  await expect(description).toHaveAttribute('content', /^Ficha de personagem/);
+});

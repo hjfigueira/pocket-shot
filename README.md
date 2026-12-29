@@ -72,6 +72,7 @@ Tests and types: `npm test` · `npm run typecheck`.
 | `JOINS_PER_MINUTE` | `30` | Joins that make a new member, per client IP per minute |
 | `TRUST_PROXY` | `0` (`1` in the container) | Reverse proxies in front that append to `X-Forwarded-For` (Traefik/Dokploy = 1). With `0` the header is ignored. Wrong values either let clients forge their IP (too high) or put everyone behind one IP for rate limits (too low). |
 | `CLIENT_URL` | *(unset; `http://localhost:5173/` under `npm run dev`)* | Dev only: where the health check looks for the client dev server. Unset in production, where the client is the built files. |
+| `PUBLIC_URL` | *(empty)* | The site's public address, e.g. `https://example.com`. Adds the canonical address, the preview image and `/sitemap.xml` for search engines and link previews; without it they are left out. |
 | `ALLOWED_ORIGINS` | *(empty)* | Extra origins allowed to open the WebSocket, comma separated; the site's own host is always allowed |
 
 ### Health check
@@ -108,7 +109,7 @@ node dist/server/server/src/cleanup.js
 1. **Application → Docker** with the image `ghcr.io/hjfigueira/pocket-shot:latest` (published by the pipeline).
    If the package is private, add the GHCR credentials under *Registry* in Dokploy.
    *(Alternative: **Application → GitHub** pointing at this repository with the `Dockerfile` build type; then Dokploy builds it itself and the pipeline's `image`/`deploy` jobs are optional.)*
-2. **Port:** 3000. In *Domains*, add the domain with HTTPS. WebSocket works over the same domain (`wss://…/ws`) without extra configuration.
+2. **Port:** 3000. In *Domains*, add the domain with HTTPS, and set `PUBLIC_URL` to it (`https://…`). WebSocket works over the same domain (`wss://…/ws`) without extra configuration.
 3. **Volume (required):** *Advanced → Mounts → Volume*, mount path `/data`. Without it, the database is lost on every deploy.
 4. **Backup:** under *Volume Backups*, schedule backups of the `/data` volume.
 5. **Deploy webhook:** copy the *Deploy webhook* URL (Deployments tab) and save it in GitHub as the `DOKPLOY_WEBHOOK_URL` secret (Settings → Secrets → Actions, ideally in the `production` environment).

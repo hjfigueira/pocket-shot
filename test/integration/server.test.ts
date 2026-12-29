@@ -1367,6 +1367,50 @@ describe('app addresses', () => {
   });
 });
 
+describe('search engines and link previews', () => {
+  const SITE = 'https://example.com';
+  let site: ReturnType<typeof createHttpServer>;
+
+  /** The page or file at `path`, from a server with this public address. */
+  async function get(path: string, publicUrl?: string) {
+    site = createHttpServer(store, hub, staticDir, { publicUrl });
+    await new Promise<void>((r) => site.listen(0, '127.0.0.1', r));
+    const res = await fetch(`http://127.0.0.1:${(site.address() as AddressInfo).port}${path}`);
+    return { status: res.status, robots: res.headers.get('x-robots-tag'), body: await res.text() };
+  }
+  beforeEach(() => writeFileSync(join(staticDir, 'index.html'), '<head><title>t</title></head>'));
+  afterEach(() => new Promise((r) => site.close(r)));
+
+  it('gives the home screen its full address and lets it be indexed', async () => {
+    const page = await get('/?from=ad', SITE);
+    expect(page.robots).toBeNull();
+    expect(page.body).toContain(`<link rel="canonical" href="${SITE}/" />`);
+    expect(page.body).toContain(`${SITE}/og-image.png`);
+  });
+
+  it('keeps room links out of search results, with a preview that does not point home', async () => {
+    const page = await get('/r/ABCD2345', SITE);
+    expect(page.robots).toBe('noindex');
+    expect(page.body).toContain(`${SITE}/og-image.png`);
+    expect(page.body).not.toContain('canonical');
+    expect(page.body).not.toContain('og:url');
+  });
+
+  it('serves robots.txt and the sitemap with the full address', async () => {
+    expect((await get('/robots.txt', SITE)).body).toContain(`Sitemap: ${SITE}/sitemap.xml`);
+    site.close();
+    expect((await get('/sitemap.xml', SITE)).body).toContain(`<loc>${SITE}/</loc>`);
+  });
+
+  it('leaves out what needs the address when it is not set', async () => {
+    expect((await get('/')).body).toBe('<head><title>t</title></head>');
+    site.close();
+    expect((await get('/robots.txt')).body).not.toContain('Sitemap');
+    site.close();
+    expect((await get('/sitemap.xml')).status).toBe(404);
+  });
+});
+
 describe('health check', () => {
   const health = async (path = '/healthz') => {
     const r = await fetch(`http://${base}${path}`);

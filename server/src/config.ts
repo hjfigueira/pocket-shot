@@ -31,6 +31,8 @@ export const config = {
    */
   clientUrl:
     process.env.CLIENT_URL || (process.env.npm_lifecycle_event === 'dev:server' ? 'http://localhost:5173/' : undefined),
+  /** The site's public address (https://example.com), for search engines and link previews. Unset: those tags are left out. */
+  publicUrl: process.env.PUBLIC_URL ? new URL(process.env.PUBLIC_URL).origin : undefined,
   /** Extra origins allowed to open the WebSocket, comma separated (the page's own host is always allowed). */
   allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '')
     .split(',')

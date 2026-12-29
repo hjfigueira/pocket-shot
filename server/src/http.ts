@@ -1,11 +1,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import type { Store } from './store.js';
 import type { Hub } from './hub.js';
 import { config } from './config.js';
 import { RateLimiter } from './limiter.js';
 import { checkHealth } from './health.js';
+import { headTags, robotsTxt, sitemapXml } from './seo.js';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -55,6 +56,8 @@ export interface HttpOptions {
   allowedOrigins?: string[];
   /** Dev only: client dev server URL for the health check (see config.clientUrl). */
   clientUrl?: string;
+  /** The site's public address (see config.publicUrl). */
+  publicUrl?: string;
 }
 
 /**
@@ -91,7 +94,21 @@ export function createHttpServer(store: Store, hub: Hub, staticDirIn: string, op
   const trustProxy = opts.trustProxy ?? config.trustProxy;
   const allowedOrigins = opts.allowedOrigins ?? config.allowedOrigins;
   const clientUrl = 'clientUrl' in opts ? opts.clientUrl : config.clientUrl;
+  const publicUrl = 'publicUrl' in opts ? opts.publicUrl : config.publicUrl;
   const creations = new RateLimiter(config.roomsPerMinute, 60_000);
+
+  const text = (res: ServerResponse, type: string, body: string) => {
+    res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': type, 'cache-control': 'no-cache' });
+    res.end(body);
+  };
+
+  /** The app's page. Only the home screen may show up in search results: a room link is private to its group. */
+  const servePage = (res: ServerResponse, file: string, isHome: boolean) => {
+    let html = readFileSync(file, 'utf8');
+    if (publicUrl) html = html.replace('</head>', `${headTags(publicUrl, isHome)}\n</head>`);
+    if (!isHome) res.setHeader('x-robots-tag', 'noindex');
+    text(res, 'text/html; charset=utf-8', html);
+  };
 
   const serveStatic = (req: IncomingMessage, res: ServerResponse) => {
     let path: string;
@@ -106,12 +123,16 @@ export function createHttpServer(store: Store, hub: Hub, staticDirIn: string, op
       return res.end('Bad request');
     }
     path = normalize(path).replace(/^(\.\.[/\\])+/, '');
+    const page = join(staticDir, 'index.html');
     let file = join(staticDir, path);
-    if (!file.startsWith(staticDir + sep) || !existsSync(file) || statSync(file).isDirectory())
-      file = join(staticDir, 'index.html'); // SPA fallback
+    if (!file.startsWith(staticDir + sep) || !existsSync(file) || statSync(file).isDirectory()) file = page; // SPA fallback
     if (!existsSync(file)) {
       res.writeHead(404, SECURITY_HEADERS);
       return res.end('Not found');
+    }
+    if (file === page) {
+      servePage(res, page, path === sep);
+      return;
     }
     const type = TYPES[extname(file)] ?? 'application/octet-stream';
     const immutable = /\/assets\//.test(file);
@@ -151,6 +172,18 @@ export function createHttpServer(store: Store, hub: Hub, staticDirIn: string, op
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, SECURITY_HEADERS);
       return res.end();
+    }
+    if (url === '/robots.txt') {
+      text(res, 'text/plain; charset=utf-8', robotsTxt(publicUrl));
+      return;
+    }
+    if (url === '/sitemap.xml') {
+      if (publicUrl) {
+        text(res, 'application/xml; charset=utf-8', sitemapXml(publicUrl));
+        return;
+      }
+      res.writeHead(404, SECURITY_HEADERS);
+      return res.end('Not found');
     }
     serveStatic(req, res);
   };

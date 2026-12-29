@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Pocket Shot · One Page RPG",
+  "name": "Pocket Shot",
   "short_name": "Pocket Shot",
-  "description": "Character sheets, rooms and shared rolls for One Page RPG.",
+  "description": "Ficha, salas e rolagens para One Page RPG.",
   "lang": "pt-BR",
   "start_url": "/",
   "scope": "/",

@@ -11,7 +11,7 @@ const hub = new Hub(store);
 const server = createHttpServer(store, hub, config.staticDir);
 
 server.listen(config.port, config.host, () =>
-  console.log(`pocket-shot listening on http://${config.host}:${config.port} (db ${config.dbPath})`),
+  console.log(`Pocket Shot listening on http://${config.host}:${config.port} (db ${config.dbPath})`),
 );
 
 if (config.cleanupIntervalHours > 0) {
