@@ -19,6 +19,18 @@ describe('readAddress (home: a room link, or the home screen)', () => {
   });
 
   it('reads no key without a room code', () => expect(readAddress('/join', '#gm=KEY')).toEqual({}));
+
+  it.each(['pt', 'en'])('reads "Create a room" from the rules page in %s', (lang) =>
+    expect(readAddress('/', `#create&lang=${lang}`)).toEqual({ create: true, lang }),
+  );
+
+  it('ignores a language the app does not have, and one without "Create a room"', () => {
+    expect(readAddress('/', '#create&lang=xx')).toEqual({ create: true });
+    expect(readAddress('/', '#lang=pt')).toEqual({});
+  });
+
+  it('a room link does not open "Create a room"', () =>
+    expect(readAddress('/r/ABCD2345', '#create&lang=pt')).toEqual({ code: 'ABCD2345' }));
 });
 
 it('the clean path has the code but no key', () => {

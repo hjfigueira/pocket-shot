@@ -18,6 +18,8 @@ const pt = {
   yourName: 'Seu nome',
   yourNamePh: 'Como os outros vão te ver',
   createARoom: 'Criar uma sala',
+  rules: 'Regras',
+  rulesPath: '/regras',
   joinARoom: 'Entrar numa sala',
   createAs: 'Criar como',
   createRoom: 'Criar sala',
@@ -156,6 +158,8 @@ const en: Dict = {
   yourName: 'Your name',
   yourNamePh: 'How others will see you',
   createARoom: 'Create a room',
+  rules: 'Rules',
+  rulesPath: '/rules',
   joinARoom: 'Join a room',
   createAs: 'Create as',
   createRoom: 'Create room',
@@ -285,15 +289,19 @@ const dicts = { pt, en };
 const rules = { pt: rulesPt, en: rulesEn };
 const sectionLabels = ['1 · 2', '3', '3.1', '3.2', '4'];
 
-let lang: Lang = (() => {
+/** The language chosen on this device, if any. */
+function savedLang(): Lang | undefined {
   try {
     const v = localStorage.getItem(KEY);
     if (v === 'pt' || v === 'en') return v;
   } catch {
-    /* storage blocked: fall back to the browser language */
+    /* storage blocked: nothing is saved */
   }
-  return navigator.language.toLowerCase().startsWith('pt') ? 'pt' : 'en';
-})();
+  return undefined;
+}
+const browserLang = (): Lang => (navigator.language.toLowerCase().startsWith('pt') ? 'pt' : 'en');
+
+let lang = savedLang() ?? browserLang();
 const listeners = new Set<() => void>();
 
 export const t = () => dicts[lang];
@@ -306,13 +314,21 @@ export function errorText(code: string): string {
 }
 export const rulePanels = () => rules[lang];
 export const ruleLabels = () => sectionLabels;
+/** The user chose this language: it is saved on the device. */
 export function setLang(l: Lang) {
-  lang = l;
   try {
     localStorage.setItem(KEY, l);
   } catch {
     /* storage blocked: the choice lasts until the page closes */
   }
+  showLang(l);
+}
+/** Takes the language of the rules page the user came from, unless one is already chosen. */
+export function suggestLang(l: Lang) {
+  if (!savedLang()) setLang(l);
+}
+function showLang(l: Lang) {
+  lang = l;
   document.documentElement.lang = l === 'pt' ? 'pt-BR' : 'en';
   document.title = t().pageTitle;
   document.querySelector('meta[name="description"]')?.setAttribute('content', t().pageDescription);
@@ -337,4 +353,5 @@ export const formatDateTime = (ms: number) =>
     hour: '2-digit',
     minute: '2-digit',
   });
-setLang(lang);
+// not saved: the browser's language is a guess, not a choice
+showLang(lang);

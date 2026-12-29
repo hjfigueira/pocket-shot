@@ -6,7 +6,7 @@ import type { Hub } from './hub.js';
 import { config } from './config.js';
 import { RateLimiter } from './limiter.js';
 import { checkHealth } from './health.js';
-import { headTags, robotsTxt, sitemapXml } from './seo.js';
+import { headTags, PUBLIC_PAGES, robotsTxt, sitemapXml, type PublicPage } from './seo.js';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -102,11 +102,11 @@ export function createHttpServer(store: Store, hub: Hub, staticDirIn: string, op
     res.end(body);
   };
 
-  /** The app's page. Only the home screen may show up in search results: a room link is private to its group. */
-  const servePage = (res: ServerResponse, file: string, isHome: boolean) => {
+  /** An HTML page. Only a public one may show up in search results: a room link is private to its group. */
+  const servePage = (res: ServerResponse, file: string, page?: PublicPage) => {
     let html = readFileSync(file, 'utf8');
-    if (publicUrl) html = html.replace('</head>', `${headTags(publicUrl, isHome)}\n</head>`);
-    if (!isHome) res.setHeader('x-robots-tag', 'noindex');
+    if (publicUrl) html = html.replace('</head>', `${headTags(publicUrl, page)}\n</head>`);
+    if (!page) res.setHeader('x-robots-tag', 'noindex');
     text(res, 'text/html; charset=utf-8', html);
   };
 
@@ -122,16 +122,22 @@ export function createHttpServer(store: Store, hub: Hub, staticDirIn: string, op
       res.writeHead(400, SECURITY_HEADERS);
       return res.end('Bad request');
     }
+    const page = PUBLIC_PAGES.find((p) => p.path === path);
     path = normalize(path).replace(/^(\.\.[/\\])+/, '');
-    const page = join(staticDir, 'index.html');
-    let file = join(staticDir, path);
-    if (!file.startsWith(staticDir + sep) || !existsSync(file) || statSync(file).isDirectory()) file = page; // SPA fallback
+    let file = join(staticDir, page?.file ?? path);
+    const isAsset =
+      file.startsWith(staticDir + sep) &&
+      extname(file) !== '.html' &&
+      existsSync(file) &&
+      !statSync(file).isDirectory();
+    // a public page answers only at its own address; every other address is the app's (room links, unknown ones)
+    if (!page && !isAsset) file = join(staticDir, 'index.html');
     if (!existsSync(file)) {
       res.writeHead(404, SECURITY_HEADERS);
       return res.end('Not found');
     }
-    if (file === page) {
-      servePage(res, page, path === sep);
+    if (!isAsset) {
+      servePage(res, file, page);
       return;
     }
     const type = TYPES[extname(file)] ?? 'application/octet-stream';

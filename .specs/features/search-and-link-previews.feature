@@ -9,7 +9,7 @@ Feature: Search engines and link previews
     When I change the language on the home screen
     Then the page title and description change to that language
 
-  Scenario: Only the home screen is indexed
+  Scenario: Only the home screen and the rules pages are indexed
     Given the server knows its public address
     When a search engine reads the home screen
     Then it gets the canonical address

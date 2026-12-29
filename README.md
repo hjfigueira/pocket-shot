@@ -20,6 +20,7 @@ Companion app for **One Page RPG**: an interactive character sheet, the rules, r
 - **Presence:** round floating icons with each name's initials at the top. Black = online, dashed = offline, diamond = narrator.
 - **Leaving:** the "Leave" button at the top of the room keeps the sheet so you can come back; "Leave and delete my sheet" removes the participant and the sheet.
 - **Languages:** Portuguese and English (selector on the home screen and in the room menu).
+- **Public rules pages:** the full rules at `/regras` (Portuguese) and `/rules` (English), for search engines and sharing. Plain HTML made at build time; "Create a room" there opens the home screen.
 - **Inactivity:** a room counts as active when someone enters it. Rooms nobody entered for more than **365 days** are deleted along with participants, sheets and rolls.
 
 ## Installing as an app (PWA)
@@ -27,7 +28,7 @@ Companion app for **One Page RPG**: an interactive character sheet, the rules, r
 Pocket Shot is a progressive web app. On Android and in Chrome/Edge on desktop, an **Install app** button appears on the home screen and in the room menu (⋯) when the browser allows installing; on iPhone/iPad it explains *Share → Add to Home Screen*. Installed, it opens in its own window with the die icon.
 
 - `client/public/manifest.webmanifest` describes the app; icons are in `client/public/icons/` (192 and 512 px, a full-bleed *maskable* 512 for Android's icon shapes, and a 180 px `apple-touch-icon`).
-- `client/public/sw.js` (registered only in the production build) caches the page and its hashed assets so the app opens without a connection; the page itself is network-first, so a new deploy shows up on the next load. Live room traffic (`/ws`, `/api`) is never cached.
+- `client/public/sw.js` (registered only in the production build) caches the page and its hashed assets so the app opens without a connection; the page itself is network-first, so a new deploy shows up on the next load. Live room traffic (`/ws`, `/api`) and the public rules pages are never cached.
 - Installing needs HTTPS (or `localhost`).
 
 ## Running locally
@@ -72,7 +73,7 @@ Tests and types: `npm test` · `npm run typecheck`.
 | `JOINS_PER_MINUTE` | `30` | Joins that make a new member, per client IP per minute |
 | `TRUST_PROXY` | `0` (`1` in the container) | Reverse proxies in front that append to `X-Forwarded-For` (Traefik/Dokploy = 1). With `0` the header is ignored. Wrong values either let clients forge their IP (too high) or put everyone behind one IP for rate limits (too low). |
 | `CLIENT_URL` | *(unset; `http://localhost:5173/` under `npm run dev`)* | Dev only: where the health check looks for the client dev server. Unset in production, where the client is the built files. |
-| `PUBLIC_URL` | *(empty)* | The site's public address, e.g. `https://example.com`. Adds the canonical address, the preview image and `/sitemap.xml` for search engines and link previews; without it they are left out. |
+| `PUBLIC_URL` | *(empty)* | The site's public address, e.g. `https://example.com`. Adds the canonical addresses, the links between the two rules pages, the preview image and `/sitemap.xml` for search engines and link previews; without it they are left out. |
 | `ALLOWED_ORIGINS` | *(empty)* | Extra origins allowed to open the WebSocket, comma separated; the site's own host is always allowed |
 
 ### Health check
@@ -128,6 +129,7 @@ Run a **single replica**: SQLite and the presence state live in the container.
 
 ```
 client/            Vite + TypeScript, no framework
+  regras.html, rules.html   the public rules pages; vite.config.ts puts the rules in them
   src/main.ts      moves between the home screen and the room; browser Back, links
   src/address.ts   what an address stands for: the home screen or a room link
   src/home/        the home screen: name and User ID, "Create a room", "Join a room", room link

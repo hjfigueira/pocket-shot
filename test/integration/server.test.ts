@@ -1396,10 +1396,32 @@ describe('search engines and link previews', () => {
     expect(page.body).not.toContain('og:url');
   });
 
+  it.each([
+    ['/regras', 'regras.html'],
+    ['/rules', 'rules.html'],
+  ])('serves %s as a page of its own that names both languages', async (path, file) => {
+    writeFileSync(join(staticDir, file), `<head><title>${file}</title></head>`);
+    const page = await get(`${path}?from=ad`, SITE);
+    expect(page.robots).toBeNull();
+    expect(page.body).toContain(`<title>${file}</title>`);
+    expect(page.body).toContain(`<link rel="canonical" href="${SITE}${path}" />`);
+    expect(page.body).toContain(`<link rel="alternate" hreflang="pt" href="${SITE}/regras" />`);
+    expect(page.body).toContain(`<link rel="alternate" hreflang="en" href="${SITE}/rules" />`);
+  });
+
+  it.each(['/rules.html', '/rules/', '/unknown'])('answers %s with the app, not indexed', async (path) => {
+    writeFileSync(join(staticDir, 'rules.html'), '<head><title>rules</title></head>');
+    const page = await get(path, SITE);
+    expect(page.robots).toBe('noindex');
+    expect(page.body).toContain('<title>t</title>');
+    expect(page.body).not.toContain('canonical');
+  });
+
   it('serves robots.txt and the sitemap with the full address', async () => {
     expect((await get('/robots.txt', SITE)).body).toContain(`Sitemap: ${SITE}/sitemap.xml`);
     site.close();
-    expect((await get('/sitemap.xml', SITE)).body).toContain(`<loc>${SITE}/</loc>`);
+    const sitemap = (await get('/sitemap.xml', SITE)).body;
+    for (const path of ['/', '/regras', '/rules']) expect(sitemap).toContain(`<loc>${SITE}${path}</loc>`);
   });
 
   it('leaves out what needs the address when it is not set', async () => {

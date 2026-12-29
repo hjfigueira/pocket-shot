@@ -11,6 +11,8 @@ const SHELL = [
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
 ];
+// pages of their own, without the app: saving one as the shell would replace the home screen offline
+const RULES_PAGES = ['/regras', '/rules'];
 const MAX_ASSETS = 40;
 
 self.addEventListener('install', (event) => {
@@ -42,13 +44,14 @@ self.addEventListener('fetch', (event) => {
   // only this site's GETs; never the live room traffic or the health check
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname === '/ws' || url.pathname === '/healthz') return;
+  if (RULES_PAGES.includes(url.pathname)) return;
 
   if (req.mode === 'navigate') return event.respondWith(shell(req));
   if (url.pathname.startsWith('/assets/')) return event.respondWith(asset(req));
   if (SHELL.includes(url.pathname)) return event.respondWith(staleWhileRevalidate(req));
 });
 
-/** Every page (/, /r/CODE) is the same index.html: try the network, keep a copy, fall back to it offline. */
+/** Every page of the app (/, /r/CODE) is the same index.html: try the network, keep a copy, fall back to it offline. */
 async function shell(req) {
   const cache = await caches.open(CACHE);
   try {

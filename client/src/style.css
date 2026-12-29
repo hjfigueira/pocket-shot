@@ -869,6 +869,18 @@ html:has(body.home) {
   font: var(--text-small);
 }
 
+/* home: link to the public rules page */
+.rules-link {
+  margin: 28px 0 0;
+  text-align: center;
+}
+.rules-link a {
+  display: inline-block;
+  padding: 12px;
+  color: #000;
+  font: var(--text-label);
+}
+
 /* home: round buttons at the bottom (install, app QR) and the full-screen overlay they open */
 .fabs {
   display: flex;

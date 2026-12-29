@@ -5,6 +5,7 @@ import dice from './content/dice.svg.html?raw';
 import { cleanPath, HOME_PATH, readAddress, roomPath } from './address';
 import { closeHome, renderHome, type HomeNotice } from './home';
 import { freshForm } from './home/form';
+import { suggestLang } from './i18n';
 import { setupPwa } from './pwa';
 import { narratorKeys } from './store';
 import { openRoom, type Room } from './room';
@@ -61,6 +62,8 @@ function openAddress(firstLoad = false) {
     form.uid = { value: address.oldKey, shown: address.oldKey, fromLink: true };
     form.idOpen = true;
   }
+  if (address.create) form.openBox = 'create';
+  if (address.lang) suggestLang(address.lang);
   // with a saved narrator key, "Join" asks to be a narrator
   if (address.code && address.gmKey) narratorKeys.save(address.code, address.gmKey);
   renderHome(app, form, { enter: enterRoom, goHome }, { notice, linkCode: address.code, firstLoad });

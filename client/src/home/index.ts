@@ -64,6 +64,7 @@ export function renderHome(root: HTMLElement, form: HomeForm, nav: HomeNav, view
 ${notice ? `<div class="notice" role="alert"><p>${esc(notice)}</p></div>` : ''}
 <div class="identity"></div>
 <div class="rooms"></div>
+<p class="rules-link"></p>
 <div class="fabs"></div></div>`;
   const part = (selector: string) => findElement(root, selector, HTMLElement);
 
@@ -74,6 +75,7 @@ ${notice ? `<div class="notice" role="alert"><p>${esc(notice)}</p></div>` : ''}
     renderIdentity(part('.identity'), ctx);
     if (linkCode) renderLink(part('.rooms'), ctx, linkCode);
     else renderBoxes(part('.rooms'), ctx);
+    part('.rules-link').innerHTML = `<a href="${t().rulesPath}">${t().rules}</a>`;
     renderRoundButtons(part('.fabs'));
   };
   const ctx: HomeContext = { form, nav, linkCode, signal, waiting: false, redraw: draw };
